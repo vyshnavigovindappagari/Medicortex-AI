@@ -1,0 +1,8 @@
+# MediCortex AI — Phase 6 Branch A Dependencies (CPU-compatible)
+-r requirements-core.txt
+
+lightgbm>=4.5.0
+transformers>=4.45.0
+tokenizers>=0.20.0
+# CPU-only PyTorch (install via: pip install torch --index-url https://download.pytorch.org/whl/cpu)
+torch>=2.4.0

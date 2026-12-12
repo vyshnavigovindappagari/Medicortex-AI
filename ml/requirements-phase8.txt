@@ -1,0 +1,5 @@
+# MediCortex AI — Phase 8 Explainable AI (XAI) Dependencies
+-r requirements-branch-b.txt
+
+shap>=0.46.0
+captum>=0.7.0

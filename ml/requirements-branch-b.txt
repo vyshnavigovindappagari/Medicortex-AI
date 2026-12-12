@@ -1,0 +1,4 @@
+# MediCortex AI — Phase 7 Branch B Dependencies (CPU-compatible)
+-r requirements-branch-a.txt
+
+torch-geometric>=2.6.0

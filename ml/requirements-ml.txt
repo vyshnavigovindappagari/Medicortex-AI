@@ -1,0 +1,16 @@
+# MediCortex AI — AI/ML, Graph & Explainability Dependencies
+# Note: Recommended Python 3.10-3.12 when installing PyTorch / PyG / SHAP binaries.
+-r requirements-core.txt
+
+# Tabular & Deep Learning (Phase 6+)
+lightgbm>=4.5.0
+torch>=2.4.0
+transformers>=4.45.0
+tokenizers>=0.20.0
+
+# Heterogeneous Graph Learning (GraphSAGE + BPR)
+torch-geometric>=2.6.0
+
+# Explainable AI (Module 3)
+shap>=0.46.0
+captum>=0.7.0

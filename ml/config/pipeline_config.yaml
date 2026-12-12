@@ -1,0 +1,78 @@
+# MediCortex AI — Phase 5 Clinical Data Pipeline Configuration
+# Governs synthetic generation, temporal leakage rules, unit conversions, and splitting.
+
+random_seed: 42
+synthetic_marker: "SYNTHETIC_TEST_ONLY"
+
+dataset:
+  primary_research_dataset: "mimic_iv"
+  mimic_iv_modules: ["hosp", "icu"]
+  optional_notes_dataset: "mimic_iv_note"
+  mimic_iv_raw_dir: "data/raw/mimic_iv"
+  mimic_iv_note_dir: "data/raw/mimic_iv_note"
+  synthetic_dir: "data/raw/synthetic"
+  governance_output_dir: "ml_artifacts/governance"
+  clinical_mappings_path: "ml/config/clinical_mappings.yaml"
+
+ingestion:
+  default_chunk_size: 250000
+  chartevents_chunk_size: 250000
+  labevents_chunk_size: 250000
+  filter_to_cohort_hadm_ids: false
+  filter_to_configured_itemids: false
+  deduplicate_events: false
+  allowed_itemids: []
+
+splits:
+  level: "subject_id"
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+
+partitioning:
+  manifest_version: "12B.3.0"
+  storage_format: "csv_gz"
+  shard_size_rows: 10000
+  admission_batch_size: 5000
+  max_chunks_per_shard: 5000
+  versioned_output_root: "data/processed_versions"
+  artifacts_versioned_root: "ml_artifacts/preprocessing_versions"
+
+cohort:
+  min_age_years: 18
+  mimic_iv_age_cap: 89
+  exclude_in_hospital_deaths_from_readmission: true
+  include_prior_admission_diagnoses: false
+
+task_indices:
+  mortality:
+    landmark_hours: 24
+    index_definition: "admittime + 24h"
+    strict_pre_index_operator: "<"
+    block_discharge_summaries: true
+    block_billing_codes: true
+  readmission_30d:
+    index_definition: "dischtime"
+    window_days: 30
+    strict_pre_index_operator: "<"
+    exclude_competing_death: true
+
+# Measurement item IDs, unit conversions, and plausibility bounds are centralized
+# in ml/config/clinical_mappings.yaml and hydrated dynamically by load_pipeline_config().
+
+missing_value_handling:
+  add_missingness_indicators: true
+  imputation_strategy: "median"
+  fit_on_split_only: "train"
+  out_of_range_policy: "flag_and_clip_to_train_bounds"
+
+synthetic_generation:
+  output_dir: "data/raw/synthetic"
+  num_patients: 60
+  underage_patient_count: 4
+  multi_admission_patient_count: 10
+  in_hospital_death_rate: 0.15
+  readmission_30d_rate: 0.25
+  missing_lab_rate: 0.18
+  mixed_unit_rate: 0.25
+  post_index_event_rate: 0.20

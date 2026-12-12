@@ -1,0 +1,7 @@
+# MediCortex AI — Phase 5A Core Data Pipeline Dependencies (No DL/LightGBM/XAI binaries)
+numpy>=1.26.0
+pandas>=2.2.0
+scipy>=1.13.0
+scikit-learn>=1.5.0
+pyyaml>=6.0.2
+faker>=30.0.0

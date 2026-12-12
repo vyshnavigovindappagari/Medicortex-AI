@@ -1,0 +1,149 @@
+# MediCortex AI — Centralized Clinical Item ID & Unit Normalization Registry
+# Single source of truth for MIMIC-IV hosp/icu itemids, supported unit conversions,
+# physiological plausibility ranges, and measurement modality annotations.
+version: "12B.2.0"
+
+vitals:
+  220045:
+    name: "heart_rate"
+    source_label: "Heart Rate"
+    measurement_modality: "icu_chartevents_hr"
+    category: "vital"
+    canonical_unit: "bpm"
+    physiological_range: [20.0, 240.0]
+    unit_conversions:
+      bpm: { scale: 1.0, offset: 0.0 }
+
+  220179:
+    name: "systolic_bp"
+    source_label: "Non Invasive Blood Pressure systolic"
+    measurement_modality: "non_invasive_cuff"
+    category: "vital"
+    canonical_unit: "mmHg"
+    physiological_range: [40.0, 280.0]
+    unit_conversions:
+      mmHg: { scale: 1.0, offset: 0.0 }
+
+  220050:
+    name: "systolic_bp"
+    source_label: "Arterial Blood Pressure systolic"
+    measurement_modality: "invasive_arterial_line"
+    category: "vital"
+    canonical_unit: "mmHg"
+    physiological_range: [40.0, 280.0]
+    unit_conversions:
+      mmHg: { scale: 1.0, offset: 0.0 }
+
+  220210:
+    name: "respiratory_rate"
+    source_label: "Respiratory Rate"
+    measurement_modality: "icu_chartevents_rr"
+    category: "vital"
+    canonical_unit: "breaths/min"
+    physiological_range: [4.0, 60.0]
+    unit_conversions:
+      "breaths/min": { scale: 1.0, offset: 0.0 }
+      "insp/min": { scale: 1.0, offset: 0.0 }
+
+  223761:
+    name: "temperature"
+    source_label: "Temperature Fahrenheit"
+    measurement_modality: "fahrenheit_itemid"
+    category: "vital"
+    canonical_unit: "degC"
+    physiological_range: [25.0, 44.0]
+    unit_conversions:
+      degC: { scale: 1.0, offset: 0.0 }
+      C: { scale: 1.0, offset: 0.0 }
+      "°C": { scale: 1.0, offset: 0.0 }
+      degF: { scale: 0.5555555555555556, offset: -17.77777777777778 }
+      F: { scale: 0.5555555555555556, offset: -17.77777777777778 }
+      "°F": { scale: 0.5555555555555556, offset: -17.77777777777778 }
+
+  223762:
+    name: "temperature"
+    source_label: "Temperature Celsius"
+    measurement_modality: "celsius_itemid"
+    category: "vital"
+    canonical_unit: "degC"
+    physiological_range: [25.0, 44.0]
+    unit_conversions:
+      degC: { scale: 1.0, offset: 0.0 }
+      C: { scale: 1.0, offset: 0.0 }
+      "°C": { scale: 1.0, offset: 0.0 }
+
+  220277:
+    name: "spo2"
+    source_label: "O2 saturation pulseoxymetry"
+    measurement_modality: "pulse_oximetry"
+    category: "vital"
+    canonical_unit: "%"
+    physiological_range: [50.0, 100.0]
+    unit_conversions:
+      "%": { scale: 1.0, offset: 0.0 }
+
+labs:
+  50912:
+    name: "creatinine"
+    source_label: "Creatinine"
+    measurement_modality: "serum_chemistry"
+    category: "lab"
+    canonical_unit: "mg/dL"
+    physiological_range: [0.1, 25.0]
+    unit_conversions:
+      "mg/dL": { scale: 1.0, offset: 0.0 }
+      "umol/L": { scale: 0.011312, offset: 0.0 }
+
+  50931:
+    name: "glucose"
+    source_label: "Glucose"
+    measurement_modality: "serum_chemistry"
+    category: "lab"
+    canonical_unit: "mg/dL"
+    physiological_range: [20.0, 1200.0]
+    unit_conversions:
+      "mg/dL": { scale: 1.0, offset: 0.0 }
+      "mmol/L": { scale: 18.0182, offset: 0.0 }
+
+  50983:
+    name: "sodium"
+    source_label: "Sodium"
+    measurement_modality: "serum_chemistry"
+    category: "lab"
+    canonical_unit: "mEq/L"
+    physiological_range: [100.0, 180.0]
+    unit_conversions:
+      "mEq/L": { scale: 1.0, offset: 0.0 }
+      "mmol/L": { scale: 1.0, offset: 0.0 }
+
+  51221:
+    name: "hematocrit"
+    source_label: "Hematocrit"
+    measurement_modality: "hematology"
+    category: "lab"
+    canonical_unit: "%"
+    physiological_range: [10.0, 75.0]
+    unit_conversions:
+      "%": { scale: 1.0, offset: 0.0 }
+
+  51301:
+    name: "wbc"
+    source_label: "White Blood Cells"
+    measurement_modality: "hematology"
+    category: "lab"
+    canonical_unit: "K/uL"
+    physiological_range: [0.1, 200.0]
+    unit_conversions:
+      "K/uL": { scale: 1.0, offset: 0.0 }
+      "K/mcL": { scale: 1.0, offset: 0.0 }
+      "10^3/uL": { scale: 1.0, offset: 0.0 }
+
+  51237:
+    name: "inr"
+    source_label: "INR(PT)"
+    measurement_modality: "coagulation"
+    category: "lab"
+    canonical_unit: "ratio"
+    physiological_range: [0.5, 15.0]
+    unit_conversions:
+      ratio: { scale: 1.0, offset: 0.0 }

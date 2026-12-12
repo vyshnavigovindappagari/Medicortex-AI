@@ -1,0 +1,58 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Python Virtual Environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python Caches & Test Artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend Dependencies & Build Outputs
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# Clinical Datasets (Strict PhysioNet DUA Protection - Never Commit Raw/Processed EHR Data)
+data/raw/mimic_iii/
+data/raw/mimic_iv/
+data/raw/mimic_iv_note/
+data/processed/
+data/processed_versions/
+*.csv.gz
+*.parquet
+
+# Generated ML Artifacts & Checkpoints
+ml_artifacts/
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.pkl
+*.joblib
+
+# Logs & OS / IDE Caches
+*.log
+logs/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Additional Python Virtual Environments
+.venv312/
+.venv*/

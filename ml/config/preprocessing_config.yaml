@@ -1,0 +1,80 @@
+# MediCortex AI — Phase 5C Modality-Specific Preprocessing & Feature Store Config
+version: "5C.1.0"
+random_seed: 42
+
+paths:
+  processed_dir: "data/processed"
+  preprocessing_artifacts_dir: "ml_artifacts/preprocessing"
+  transformation_logs_dir: "ml_artifacts/transformation_logs"
+  clinical_mappings_path: "ml/config/clinical_mappings.yaml"
+  drugbank_reference_path: "data/reference/drugbank_ddi_sample.csv"
+  contraindications_reference_path: "data/reference/contraindications_sample.csv"
+
+partitioning:
+  manifest_version: "12B.3.0"
+  storage_format: "csv_gz"
+  shard_size_rows: 10000
+  admission_batch_size: 5000
+  max_chunks_per_shard: 5000
+
+structured:
+  aggregations: ["last", "mean", "min", "max", "count"]
+  imputation_strategy: "median"
+  scaling_strategy: "standard"
+  fit_on_split_only: "train"
+  add_missingness_indicators: true
+  out_of_range_policy: "preserve_value_and_flag"
+
+  comorbidity_prefixes:
+    chf: ["428", "I50"]
+    afib: ["42731", "I48"]
+    diabetes: ["250", "E10", "E11"]
+    hypertension: ["401", "I10"]
+    ckd: ["585", "N18"]
+    pneumonia: ["486", "J18"]
+
+  # Measurement item IDs, unit conversions, and plausibility bounds are centralized
+  # in ml/config/clinical_mappings.yaml and hydrated dynamically by load_preprocessing_config().
+
+clinical_notes:
+  tokenizer_name: "emilyalsentzer/Bio_ClinicalBERT"
+  max_length: 512
+  chunk_stride: 64
+  deduplicate_notes: true
+  preserve_negation_terms:
+    - "no"
+    - "not"
+    - "denies"
+    - "denied"
+    - "without"
+    - "negative"
+    - "absent"
+    - "never"
+    - "neither"
+    - "nor"
+
+medications:
+  strip_tokens:
+    - "tablet"
+    - "tablets"
+    - "tab"
+    - "capsule"
+    - "capsules"
+    - "cap"
+    - "injection"
+    - "solution"
+    - "suspension"
+    - "oral"
+    - "hcl"
+    - "sodium"
+    - "po"
+    - "iv"
+    - "im"
+    - "sq"
+    - "sc"
+    - "mg"
+    - "mcg"
+    - "g"
+    - "ml"
+    - "units"
+    - "dose"
