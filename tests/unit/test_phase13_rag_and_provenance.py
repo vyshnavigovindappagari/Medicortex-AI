@@ -64,8 +64,13 @@ def test_rag_blocks_prompt_injection_and_unsupported_queries() -> None:
     assert unrelated.citations == []
 
 
-def test_model_registry_schema_validation_and_metadata_summary() -> None:
-    registry = get_model_registry()
+def test_model_registry_schema_validation_and_metadata_summary(
+    isolated_ml_workspace: dict,
+    tmp_path: Path,
+) -> None:
+    from backend.app.services.model_registry import ModelRegistry
+
+    registry = ModelRegistry(ml_artifacts_dir=isolated_ml_workspace["ml_artifacts_dir"])
     summary = registry.metadata_summary()
     assert summary["is_synthetic"] is True
     assert "mortality" in summary["branch_a"]
@@ -76,6 +81,12 @@ def test_model_registry_schema_validation_and_metadata_summary() -> None:
 
     bundle = registry.get_branch_a("mortality")
     assert bundle.lgb_meta["feature_schema_hash"] == bundle.mlp_meta["feature_schema_hash"]
+
+    # Production loader validation must still fail closed on empty/missing checkpoint dirs
+    empty_registry = ModelRegistry(ml_artifacts_dir=tmp_path / "missing_artifacts")
+    assert empty_registry.status()["branch_a"]["mortality"]["checkpoints_present"] is False
+    with pytest.raises(FileNotFoundError):
+        empty_registry.get_branch_a("mortality")
 
 
 def test_prediction_history_is_phi_free_and_roundtrips(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

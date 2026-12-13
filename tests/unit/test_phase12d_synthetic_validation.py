@@ -338,9 +338,17 @@ def test_phase12d_reproducibility_checksum_tamper_and_staging_recovery(tmp_path:
         )
 
 
-def test_phase12d_saved_models_calibration_safety_and_xai_consistency() -> None:
-    """Verify Branch A/B determinism, calibration [0,1] bounds, and XAI prediction invariance on saved checkpoints."""
-    results = run_model_and_xai_consistency_checks()
+def test_phase12d_saved_models_calibration_safety_and_xai_consistency(
+    isolated_ml_workspace: dict,
+) -> None:
+    """Verify Branch A/B determinism, calibration [0,1] bounds, and XAI prediction invariance on isolated fixtures."""
+    results = run_model_and_xai_consistency_checks(
+        processed_dir=isolated_ml_workspace["processed_dir"],
+        preproc_artifacts_dir=isolated_ml_workspace["preproc_dir"],
+        governance_audit_path=isolated_ml_workspace["governance_audit_path"],
+        branch_a_artifacts_dir=isolated_ml_workspace["branch_a_dir"],
+        branch_b_checkpoint_path=isolated_ml_workspace["branch_b_checkpoint_path"],
+    )
     assert results["is_synthetic"] is True
     assert results["branch_a_mortality_p_hat_max_diff"] == 0.0
     assert results["branch_a_mortality_p_gbm_max_diff"] == 0.0

@@ -143,7 +143,10 @@ def test_evaluate_endpoint_generates_ablation_missing_modality_and_warnings(tmp_
     assert ((preds["p_hat"] >= 0.0) & (preds["p_hat"] <= 1.0)).all()
 
 
-def test_run_branch_a_stops_and_records_blocker_when_bert_unavailable(tmp_path: Path) -> None:
+def test_run_branch_a_stops_and_records_blocker_when_bert_unavailable(
+    tmp_path: Path,
+    isolated_ml_workspace: dict,
+) -> None:
     from ml.branch_a_risk.config import BranchAConfig, ClinicalBertConfig
     from ml.branch_a_risk.run_branch_a import run_branch_a
 
@@ -152,6 +155,9 @@ def test_run_branch_a_stops_and_records_blocker_when_bert_unavailable(tmp_path: 
     )
     report = run_branch_a(
         tasks=("mortality",),
+        processed_dir=isolated_ml_workspace["processed_dir"],
+        preproc_artifacts_dir=isolated_ml_workspace["preproc_dir"],
+        governance_audit_path=isolated_ml_workspace["governance_audit_path"],
         output_root=tmp_path / "branch_a",
         eval_dir=tmp_path / "evals",
         local_files_only=True,

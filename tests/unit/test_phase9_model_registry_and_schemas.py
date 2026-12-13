@@ -84,8 +84,19 @@ def test_patient_schema_temporal_leakage_and_age_validation() -> None:
         _enforce_endpoint_leakage_rules(billing_patient, endpoint="readmission_30d")
 
 
-def test_model_registry_singleton_caching_without_reloading() -> None:
+def test_model_registry_singleton_caching_without_reloading(
+    isolated_ml_workspace: dict,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from backend.app.core.config import settings
+    from backend.app.services import model_registry as registry_mod
+
+    monkeypatch.setattr(settings, "ML_ARTIFACTS_DIR", str(isolated_ml_workspace["ml_artifacts_dir"]))
+    monkeypatch.setattr(registry_mod, "_DEFAULT_REGISTRY", None)
+
     reg = get_model_registry()
+    assert reg is get_model_registry()
+
     b1 = reg.get_branch_a("mortality")
     b2 = reg.get_branch_a("mortality")
     assert b1 is b2

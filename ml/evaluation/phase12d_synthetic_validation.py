@@ -496,10 +496,28 @@ def profile_cohort_pipeline(
         }
 
 
-def run_model_and_xai_consistency_checks() -> dict[str, Any]:
+def run_model_and_xai_consistency_checks(
+    *,
+    processed_dir: Path | None = None,
+    preproc_artifacts_dir: Path | None = None,
+    governance_audit_path: Path | None = None,
+    branch_a_artifacts_dir: Path | None = None,
+    branch_b_checkpoint_path: Path | None = None,
+) -> dict[str, Any]:
     """Verify saved Branch A, Branch B, and XAI artifacts produce identical deterministic outputs."""
-    ds_mort = load_endpoint_dataset("mortality")
-    predictor = BranchARiskPredictor("mortality", load_bert=True)
+    ds_kwargs: dict[str, Any] = {}
+    if processed_dir is not None:
+        ds_kwargs["processed_dir"] = processed_dir
+    if preproc_artifacts_dir is not None:
+        ds_kwargs["artifacts_dir"] = preproc_artifacts_dir
+    if governance_audit_path is not None:
+        ds_kwargs["governance_audit_path"] = governance_audit_path
+    ds_mort = load_endpoint_dataset("mortality", **ds_kwargs)
+
+    predictor_kwargs: dict[str, Any] = {"load_bert": True}
+    if branch_a_artifacts_dir is not None:
+        predictor_kwargs["artifacts_root"] = branch_a_artifacts_dir
+    predictor = BranchARiskPredictor("mortality", **predictor_kwargs)
     x_sample = ds_mort.test.x_s[:4]
     notes_sample: list[str | None] = ["Synthetic stable patient vitals without acute distress.", None, "", "Mild dyspnea."]
 
@@ -541,7 +559,11 @@ def run_model_and_xai_consistency_checks() -> dict[str, Any]:
     ig_redacted = "[REDACTED_ID]" in redact_sensitive_token_sequence("Patient 99999 fever")
 
     # Branch B + GNNExplainer repeatability & safety screening enforcement
-    med_pipe = MedicationRecommendationPipeline()
+    med_pipe = (
+        MedicationRecommendationPipeline(checkpoint_path=branch_b_checkpoint_path)
+        if branch_b_checkpoint_path is not None
+        else MedicationRecommendationPipeline()
+    )
     r1 = med_pipe.recommend_candidates(
         diagnoses_icd=["4280", "42731"],
         historical_ingredient_ids=[1, 2],
