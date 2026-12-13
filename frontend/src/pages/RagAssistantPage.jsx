@@ -44,11 +44,11 @@ export function RagAssistantPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold text-slate-900">
+      <div className="rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm">
+        <h2 className="text-xl font-bold tracking-tight text-slate-900">
           Clinical Governance &amp; Safety RAG Assistant
         </h2>
-        <p className="text-sm text-slate-600">
+        <p className="mt-0.5 text-sm text-slate-600">
           Offline citation-grounded retrieval over approved MediCortex AI documentation and
           explicitly marked synthetic drug reference fixtures. Zero external web calls or patient PHI.
         </p>
@@ -56,7 +56,7 @@ export function RagAssistantPage() {
 
       <ErrorAlert message={error} />
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
         <form onSubmit={handleQuery} className="space-y-4">
           <div className="grid gap-4 md:grid-cols-4">
             <div className="md:col-span-3">
@@ -98,7 +98,7 @@ export function RagAssistantPage() {
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#4f46e5] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-60"
           >
             <Search className="h-4 w-4" aria-hidden="true" />
             {loading ? 'Retrieving...' : 'Search Grounded Knowledge'}
@@ -107,7 +107,7 @@ export function RagAssistantPage() {
       </section>
 
       {response && (
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+        <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <h3 className="text-base font-semibold text-slate-900">Grounded Answer</h3>
             <div className="flex flex-wrap gap-2">
@@ -156,18 +156,23 @@ export function RagAssistantPage() {
         </section>
       )}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-          <BookOpen className="h-4 w-4 text-teal-700" aria-hidden="true" />
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+        <h3 className="flex items-center gap-2.5 text-base font-semibold text-slate-900">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+            <BookOpen className="h-4 w-4" aria-hidden="true" />
+          </span>
           Approved Knowledge Sources ({sourcesInfo?.total_sources ?? 0} files /{' '}
           {sourcesInfo?.total_chunks ?? 0} chunks)
         </h3>
         {sourcesLoading ? (
-          <p className="mt-2 text-xs text-slate-500">Loading manifest...</p>
+          <p className="mt-3 text-xs text-slate-500">Loading manifest...</p>
         ) : (
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {(sourcesInfo?.sources || []).map((src) => (
-              <div key={src.source_path} className="rounded-lg border border-slate-200 p-3 text-xs">
+              <div
+                key={src.source_path}
+                className="rounded-xl border border-slate-200/80 bg-[#f6f8fc]/70 p-3.5 text-xs"
+              >
                 <p className="font-mono font-semibold text-slate-900">{src.source_path}</p>
                 <p className="mt-1 text-slate-500">
                   {src.category} · {src.chunk_count} chunks

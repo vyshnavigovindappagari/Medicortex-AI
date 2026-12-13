@@ -7,8 +7,8 @@ export function ProtectedRoute({ children, allowedRoles = null }) {
 
   if (initializing) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-slate-700">
-        <div className="rounded-xl border border-slate-200 bg-white px-6 py-4 shadow-sm">
+      <div className="flex min-h-screen items-center justify-center bg-[#f6f8fc] text-slate-700">
+        <div className="rounded-2xl border border-slate-200/80 bg-white px-6 py-4 text-sm font-medium shadow-sm">
           Verifying clinical session...
         </div>
       </div>
@@ -21,7 +21,7 @@ export function ProtectedRoute({ children, allowedRoles = null }) {
 
   if (allowedRoles && !allowedRoles.includes(user?.role)) {
     return (
-      <div className="mx-auto max-w-2xl rounded-xl border border-rose-200 bg-rose-50 p-6 text-rose-900">
+      <div className="mx-auto max-w-2xl rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900 shadow-sm">
         <h2 className="text-lg font-semibold">Access Restricted</h2>
         <p className="mt-1 text-sm">
           Your role (<span className="font-mono font-medium">{user?.role}</span>) does not have

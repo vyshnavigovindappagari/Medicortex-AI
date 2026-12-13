@@ -150,10 +150,12 @@ export function PatientAssessmentPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">Patient Clinical Assessment</h2>
-          <p className="text-sm text-slate-600">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">
+            Patient Clinical Assessment
+          </h2>
+          <p className="mt-0.5 text-sm text-slate-600">
             Configure pre-index measurements, diagnoses, medications, and optional clinical notes
             under backend temporal leakage controls.
           </p>
@@ -163,14 +165,14 @@ export function PatientAssessmentPage() {
           <button
             type="button"
             onClick={() => applyPreset('standard')}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             Load Standard Synthetic Case
           </button>
           <button
             type="button"
             onClick={() => applyPreset('high_risk')}
-            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
           >
             Load High-Risk Synthetic Case
           </button>
@@ -181,7 +183,7 @@ export function PatientAssessmentPage() {
         <ErrorAlert message={error} />
 
         {/* Demographics & Temporal Landmark */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
           <h3 className="text-base font-semibold text-slate-900">
             1. Demographics &amp; Prediction Index Window
           </h3>
@@ -297,7 +299,7 @@ export function PatientAssessmentPage() {
         </section>
 
         {/* Vitals & Labs */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-semibold text-slate-900">
@@ -347,7 +349,7 @@ export function PatientAssessmentPage() {
         </section>
 
         {/* Pre-index Diagnoses */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
           <h3 className="text-base font-semibold text-slate-900">
             3. Pre-Index Diagnoses &amp; Active Safety Context
           </h3>
@@ -609,7 +611,7 @@ export function PatientAssessmentPage() {
         </section>
 
         {/* Clinical Notes */}
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
           <h3 className="text-base font-semibold text-slate-900">
             4. Pre-Index Clinical Note (Bio_ClinicalBERT Input)
           </h3>
@@ -656,11 +658,11 @@ export function PatientAssessmentPage() {
           </div>
         </section>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
           <button
             type="submit"
             disabled={validating}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-60"
           >
             <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
             {validating ? 'Validating Clinical Inputs...' : 'Validate Clinical Inputs'}
@@ -669,13 +671,13 @@ export function PatientAssessmentPage() {
           <div className="flex flex-wrap gap-2">
             <Link
               to="/risk"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
             >
               Proceed to Risk Prediction <ArrowRight className="h-3.5 w-3.5" />
             </Link>
             <Link
               to="/decision-support"
-              className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-teal-700"
             >
               Run Unified CDSS <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -685,7 +687,7 @@ export function PatientAssessmentPage() {
 
       {validationResult && (
         <section
-          className="space-y-4 rounded-xl border border-teal-200 bg-white p-5 shadow-sm"
+          className="space-y-4 rounded-2xl border border-teal-200 bg-white p-6 shadow-sm"
           aria-label="Validation result"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">

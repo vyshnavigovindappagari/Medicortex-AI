@@ -46,25 +46,25 @@ export function UnifiedCdssPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">
             Unified Clinical Decision Support Assessment
           </h2>
-          <p className="text-sm text-slate-600">
+          <p className="mt-0.5 text-sm text-slate-600">
             End-to-end multimodal risk assessment, deterministic medication safety screening, and
             separated Branch A / Branch B XAI evidence.
           </p>
         </div>
         <Link
           to="/assessment"
-          className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           Adjust Patient Assessment Inputs
         </Link>
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4">
             <div>
@@ -119,7 +119,7 @@ export function UnifiedCdssPage() {
             type="button"
             disabled={loading}
             onClick={handleAssess}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-60"
           >
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             {loading ? 'Generating Assessment...' : 'Run Unified CDSS Assessment'}
@@ -131,7 +131,7 @@ export function UnifiedCdssPage() {
 
       {lastUnifiedResult ? (
         <div className="space-y-8">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-700">
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 text-xs text-slate-700 shadow-xs">
             <strong>Decision Support Notice:</strong> {lastUnifiedResult.decision_support_disclaimer}
           </div>
 
@@ -175,7 +175,7 @@ export function UnifiedCdssPage() {
           </section>
         </div>
       ) : (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
           Run the Unified CDSS endpoint (<code className="font-mono">/api/v1/decision-support/assess</code>)
           to inspect combined calibrated risk predictions, medication candidates, deterministic safety
           verdicts, and separated XAI evidence.

@@ -69,33 +69,33 @@ export function MedicationSafetyPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">
             Branch B: Medication Candidate Ranking &amp; Safety Screening
           </h2>
-          <p className="text-sm text-slate-600">
+          <p className="mt-0.5 text-sm text-slate-600">
             Inductive GraphSAGE + BPR candidate scoring paired with independent deterministic DDI
             and contraindication screening.
           </p>
         </div>
         <Link
           to="/assessment"
-          className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           Edit Patient State
         </Link>
       </div>
 
       {/* Mode Switcher */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap gap-2 border-b border-slate-100 pb-4">
           <button
             type="button"
             onClick={() => setMode('recommend')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
               mode === 'recommend'
-                ? 'bg-blue-700 text-white'
+                ? 'bg-[#4f46e5] text-white shadow-sm'
                 : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
             }`}
           >
@@ -105,9 +105,9 @@ export function MedicationSafetyPage() {
           <button
             type="button"
             onClick={() => setMode('safety_only')}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold ${
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition ${
               mode === 'safety_only'
-                ? 'bg-teal-700 text-white'
+                ? 'bg-teal-600 text-white shadow-sm'
                 : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
             }`}
           >
@@ -185,7 +185,7 @@ export function MedicationSafetyPage() {
             type="button"
             disabled={loading}
             onClick={mode === 'recommend' ? handleRecommend : handleScreenOnly}
-            className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+            className="rounded-xl bg-[#4f46e5] px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-60"
           >
             {loading
               ? 'Screening Candidates...'
@@ -201,7 +201,7 @@ export function MedicationSafetyPage() {
       {activeResult ? (
         <MedicationCandidatesView result={activeResult} />
       ) : (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
           Execute ranking or safety screening to inspect{' '}
           <strong>Medication Candidates (For Clinician Review)</strong> grouped into Eligible,
           Flagged, and Unresolved categories.

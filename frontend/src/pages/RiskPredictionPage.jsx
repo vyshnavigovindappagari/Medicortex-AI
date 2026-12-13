@@ -42,25 +42,25 @@ export function RiskPredictionPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">
             Branch A: Multimodal Clinical Risk Prediction
           </h2>
-          <p className="text-sm text-slate-600">
+          <p className="mt-0.5 text-sm text-slate-600">
             Independent LightGBM + Bio_ClinicalBERT + Late-Fusion MLP predictions with
             validation-calibrated probabilities.
           </p>
         </div>
         <Link
           to="/assessment"
-          className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           Edit Patient Inputs
         </Link>
       </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex flex-wrap items-center gap-4">
             <div>
@@ -71,7 +71,7 @@ export function RiskPredictionPage() {
                 id="risk-task"
                 value={task}
                 onChange={(e) => setTask(e.target.value)}
-                className="mt-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className="mt-1 rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 focus:outline-none"
               >
                 <option value="both">Both (Mortality + 30-Day Readmission)</option>
                 <option value="mortality">24h In-Hospital Mortality Only</option>
@@ -94,7 +94,7 @@ export function RiskPredictionPage() {
               type="button"
               disabled={loading}
               onClick={() => handlePredict(null)}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#4f46e5] px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-60"
             >
               <Play className="h-4 w-4" aria-hidden="true" />
               {loading ? 'Predicting...' : 'Run Risk Prediction'}
@@ -103,7 +103,7 @@ export function RiskPredictionPage() {
               type="button"
               disabled={loading}
               onClick={() => handlePredict('mortality_endpoint')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
             >
               <HeartPulse className="h-3.5 w-3.5 text-rose-700" />
               Mortality Endpoint
@@ -112,7 +112,7 @@ export function RiskPredictionPage() {
               type="button"
               disabled={loading}
               onClick={() => handlePredict('readmission_endpoint')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
             >
               Readmission Endpoint
             </button>
@@ -125,7 +125,7 @@ export function RiskPredictionPage() {
       {lastRiskResult ? (
         <RiskResultsView predictions={lastRiskResult.predictions} />
       ) : (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">
           Click <strong>Run Risk Prediction</strong> to score the active patient snapshot via{' '}
           <code className="font-mono">/api/v1/risk/predict</code>.
         </div>

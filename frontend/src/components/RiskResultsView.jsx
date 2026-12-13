@@ -39,9 +39,9 @@ export function RiskResultsView({ predictions }) {
           return (
             <div
               key={key}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
                 <div>
                   <h3 className="text-base font-semibold text-slate-900">
                     {key === 'mortality'
@@ -64,16 +64,16 @@ export function RiskResultsView({ predictions }) {
                   <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                     Calibrated Probability
                   </p>
-                  <p className="mt-1 text-3xl font-bold text-blue-800">
+                  <p className="tabular-nums mt-1 text-3xl font-bold text-[#4f46e5]">
                     {formatPct(item.calibrated_probability)}
                   </p>
                 </div>
-                <StatusBadge status={item.is_synthetic ? 'neutral' : 'ok'}>
+                <StatusBadge status={item.is_synthetic ? 'primary' : 'ok'}>
                   {item.is_synthetic ? `Synthetic (${item.data_source})` : item.data_source}
                 </StatusBadge>
               </div>
 
-              <dl className="mt-4 grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-3 text-xs">
+              <dl className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#f6f8fc] p-3.5 text-xs">
                 <div>
                   <dt className="text-slate-500">LightGBM (p_GBM)</dt>
                   <dd className="mt-0.5 font-mono font-semibold text-slate-900">
@@ -135,7 +135,7 @@ export function RiskResultsView({ predictions }) {
         })}
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
         <h3 className="text-base font-semibold text-slate-900">
           Multimodal Component &amp; Calibration Comparison (%)
         </h3>
@@ -151,10 +151,10 @@ export function RiskResultsView({ predictions }) {
               <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 12, fill: '#334155' }} />
               <Tooltip formatter={(val) => `${val}%`} />
               <Legend wrapperStyle={{ fontSize: '12px' }} />
-              <Bar dataKey="LightGBM" fill="#64748b" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="ClinicalBERT" fill="#0d9488" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="LateFusionRaw" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Calibrated" fill="#1e3a8a" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="LightGBM" fill="#64748b" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="ClinicalBERT" fill="#0d9488" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="LateFusionRaw" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="Calibrated" fill="#172554" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

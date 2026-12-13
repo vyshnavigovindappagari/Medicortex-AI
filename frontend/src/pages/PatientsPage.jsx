@@ -76,10 +76,12 @@ export function PatientsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">EHR Patients Directory</h2>
-          <p className="text-sm text-slate-600">
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">
+            EHR Patients Directory
+          </h2>
+          <p className="mt-0.5 text-sm text-slate-600">
             PostgreSQL `ehr.patients` records (read-only research view for Researchers; gated
             creation for Clinicians &amp; Admins).
           </p>
@@ -88,25 +90,27 @@ export function PatientsPage() {
           type="button"
           onClick={loadPatients}
           disabled={loading}
-          className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           Refresh ({total})
         </button>
       </div>
 
       <ErrorAlert message={error} />
       {createSuccess && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+        <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-medium text-teal-900 shadow-xs">
           {createSuccess}
         </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-              <Users className="h-4 w-4 text-blue-700" aria-hidden="true" />
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-2">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <h3 className="flex items-center gap-2.5 text-base font-semibold text-slate-900">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-[#4f46e5]">
+                <Users className="h-4 w-4" aria-hidden="true" />
+              </span>
               Registered EHR Patients ({total})
             </h3>
             <form onSubmit={handleLookup} className="flex items-center gap-2">
@@ -116,11 +120,11 @@ export function PatientsPage() {
                 value={lookupId}
                 onChange={(e) => setLookupId(e.target.value)}
                 placeholder="Lookup subject_id..."
-                className="w-44 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                className="w-44 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 focus:outline-none"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-900"
+                className="inline-flex items-center gap-1 rounded-xl bg-[#172554] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-950"
               >
                 <Search className="h-3.5 w-3.5" aria-hidden="true" />
                 Find
@@ -129,7 +133,7 @@ export function PatientsPage() {
           </div>
 
           {selectedPatient && (
-            <div className="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-xs text-blue-950">
+            <div className="mb-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-xs text-indigo-950">
               <strong>Selected Patient #{selectedPatient.subject_id}:</strong> Gender{' '}
               {selectedPatient.gender}, DOB {selectedPatient.dob}, Split{' '}
               {selectedPatient.split_group || 'unassigned'}
@@ -137,33 +141,33 @@ export function PatientsPage() {
           )}
 
           {loading ? (
-            <p className="text-sm text-slate-500">Loading patient directory...</p>
+            <p className="py-6 text-sm text-slate-500">Loading patient directory...</p>
           ) : patients.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
+            <div className="rounded-xl border border-dashed border-slate-200 bg-[#f6f8fc]/70 p-6 text-center text-sm text-slate-600">
               No persistent EHR rows currently stored in PostgreSQL `ehr.patients`. Production DB
               remains clean with zero seeded patient rows.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                <thead className="bg-slate-50 font-semibold text-slate-600">
+                <thead className="bg-[#f6f8fc] font-semibold uppercase text-slate-500">
                   <tr>
-                    <th className="px-3 py-2">Subject ID</th>
-                    <th className="px-3 py-2">Gender</th>
-                    <th className="px-3 py-2">DOB</th>
-                    <th className="px-3 py-2">Split Group</th>
+                    <th className="px-3 py-2.5">Subject ID</th>
+                    <th className="px-3 py-2.5">Gender</th>
+                    <th className="px-3 py-2.5">DOB</th>
+                    <th className="px-3 py-2.5">Split Group</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {patients.map((p) => (
-                    <tr key={p.subject_id} className="hover:bg-slate-50">
-                      <td className="px-3 py-2 font-mono font-semibold text-slate-900">
+                    <tr key={p.subject_id} className="transition hover:bg-slate-50/80">
+                      <td className="tabular-nums px-3 py-2.5 font-mono font-semibold text-slate-900">
                         #{p.subject_id}
                       </td>
-                      <td className="px-3 py-2">{p.gender}</td>
-                      <td className="px-3 py-2 font-mono">{p.dob}</td>
-                      <td className="px-3 py-2">
-                        <StatusBadge status="neutral">{p.split_group || 'unassigned'}</StatusBadge>
+                      <td className="px-3 py-2.5 text-slate-700">{p.gender}</td>
+                      <td className="tabular-nums px-3 py-2.5 font-mono text-slate-600">{p.dob}</td>
+                      <td className="px-3 py-2.5">
+                        <StatusBadge status="primary">{p.split_group || 'unassigned'}</StatusBadge>
                       </td>
                     </tr>
                   ))}
@@ -173,18 +177,20 @@ export function PatientsPage() {
           )}
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-            <UserPlus className="h-4 w-4 text-teal-700" aria-hidden="true" />
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+          <h3 className="flex items-center gap-2.5 border-b border-slate-100 pb-4 text-base font-semibold text-slate-900">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+            </span>
             Create Synthetic Patient
           </h3>
           {!canCreatePatient ? (
-            <p className="mt-3 text-xs text-slate-600">
+            <div className="mt-4 rounded-xl border border-slate-100 bg-[#f6f8fc] p-4 text-xs leading-relaxed text-slate-600">
               Your current role has read-only directory access. Clinician or Admin privileges are
               required to register synthetic EHR patient records.
-            </p>
+            </div>
           ) : (
-            <form onSubmit={handleCreate} className="mt-4 space-y-3">
+            <form onSubmit={handleCreate} className="mt-4 space-y-4">
               <div>
                 <label htmlFor="pt-gender" className="block text-xs font-medium text-slate-700">
                   Gender
@@ -193,7 +199,7 @@ export function PatientsPage() {
                   id="pt-gender"
                   value={gender}
                   onChange={(e) => setGender(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 focus:outline-none"
                 >
                   <option value="F">F</option>
                   <option value="M">M</option>
@@ -209,7 +215,7 @@ export function PatientsPage() {
                   type="text"
                   value={dob}
                   onChange={(e) => setDob(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-xs focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 focus:outline-none"
                   required
                 />
               </div>
@@ -221,7 +227,7 @@ export function PatientsPage() {
                   id="pt-split"
                   value={splitGroup}
                   onChange={(e) => setSplitGroup(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 focus:outline-none"
                 >
                   <option value="train">train</option>
                   <option value="val">val</option>
@@ -231,7 +237,7 @@ export function PatientsPage() {
               <button
                 type="submit"
                 disabled={creating}
-                className="w-full rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60"
+                className="w-full rounded-xl bg-[#4f46e5] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-60"
               >
                 {creating ? 'Saving...' : 'Create Synthetic Patient'}
               </button>

@@ -5,9 +5,9 @@ import { StatusBadge } from './StatusBadge';
 
 function CandidateSection({ title, subtitle, candidates, icon: Icon, borderClass, emptyText }) {
   return (
-    <div className={`rounded-xl border bg-white p-5 shadow-sm ${borderClass}`}>
-      <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-        <div className="flex items-center gap-2">
+    <div className={`rounded-2xl border bg-white p-6 shadow-sm ${borderClass}`}>
+      <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
+        <div className="flex items-center gap-2.5">
           <Icon className="h-5 w-5 text-slate-700" aria-hidden="true" />
           <div>
             <h4 className="text-sm font-semibold text-slate-900">
@@ -25,11 +25,11 @@ function CandidateSection({ title, subtitle, candidates, icon: Icon, borderClass
           {candidates.map((cand, idx) => (
             <div
               key={`${cand.candidate_ingredient_id || cand.candidate_ingredient_name || idx}-${cand.candidate_rank}`}
-              className="rounded-lg border border-slate-200 bg-slate-50/70 p-4"
+              className="rounded-xl border border-slate-200/80 bg-[#f6f8fc]/70 p-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-xs font-semibold text-white">
+                  <span className="rounded-lg bg-[#172554] px-2.5 py-0.5 font-mono text-xs font-semibold text-white">
                     Rank #{cand.candidate_rank}
                   </span>
                   <span className="text-sm font-bold text-slate-900">
@@ -43,7 +43,7 @@ function CandidateSection({ title, subtitle, candidates, icon: Icon, borderClass
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {cand.model_score !== null && cand.model_score !== undefined && (
-                    <span className="rounded-md bg-blue-50 px-2 py-0.5 font-mono text-xs font-medium text-blue-800">
+                    <span className="rounded-lg bg-indigo-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-[#4f46e5]">
                       BPR Score: {Number(cand.model_score).toFixed(3)}
                     </span>
                   )}
@@ -120,7 +120,7 @@ export function MedicationCandidatesView({ result }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/70 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/60 p-5">
         <div>
           <h3 className="text-base font-bold text-slate-900">
             {result.output_label || MEDICATION_REVIEW_LABEL}
