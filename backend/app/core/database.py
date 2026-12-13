@@ -1,6 +1,7 @@
 """SQLAlchemy 2.x PostgreSQL engine, session management, and schema metadata."""
 
 from collections.abc import Generator
+from threading import Lock
 from typing import Any
 
 from sqlalchemy import MetaData, create_engine, text
@@ -28,6 +29,11 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
+_DB_LOCK = Lock()
+_ENGINE: Engine | None = None
+_SESSION_FACTORY: sessionmaker[Session] | None = None
+
+
 def create_db_engine() -> Engine:
     """Create the SQLAlchemy 2.x engine for PostgreSQL using psycopg 3."""
     return create_engine(
@@ -37,15 +43,43 @@ def create_db_engine() -> Engine:
     )
 
 
-engine = create_db_engine()
+def get_engine() -> Engine:
+    """Lazily construct and cache the SQLAlchemy Engine on first database usage."""
+    global _ENGINE
+    if _ENGINE is None:
+        with _DB_LOCK:
+            if _ENGINE is None:
+                _ENGINE = create_db_engine()
+    return _ENGINE
 
-SessionLocal = sessionmaker(
-    bind=engine,
-    autoflush=False,
-    autocommit=False,
-    expire_on_commit=False,
-    class_=Session,
-)
+
+def get_session_local() -> sessionmaker[Session]:
+    """Lazily construct and cache the SQLAlchemy sessionmaker bound to get_engine()."""
+    global _SESSION_FACTORY
+    if _SESSION_FACTORY is None:
+        active_engine = get_engine()
+        with _DB_LOCK:
+            if _SESSION_FACTORY is None:
+                _SESSION_FACTORY = sessionmaker(
+                    bind=active_engine,
+                    autoflush=False,
+                    autocommit=False,
+                    expire_on_commit=False,
+                    class_=Session,
+                )
+    return _SESSION_FACTORY
+
+
+def SessionLocal(*args: Any, **kwargs: Any) -> Session:
+    """Instantiate a scoped SQLAlchemy Session lazily without import-time DB init."""
+    return get_session_local()(*args, **kwargs)
+
+
+def __getattr__(name: str) -> Any:
+    """Provide backward-compatible lazy attribute access for `database.engine`."""
+    if name == "engine":
+        return get_engine()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -60,8 +94,11 @@ def get_db() -> Generator[Session, None, None]:
 def check_database_health() -> dict[str, Any]:
     """Verify PostgreSQL connectivity and presence of ehr and safety schemas."""
     required_schemas = (EHR_SCHEMA, SAFETY_SCHEMA)
+    dialect = "postgresql"
     try:
-        with engine.connect() as connection:
+        active_engine = get_engine()
+        dialect = active_engine.dialect.name
+        with active_engine.connect() as connection:
             connection.execute(text("SELECT 1"))
             rows = connection.execute(
                 text(
@@ -77,21 +114,21 @@ def check_database_health() -> dict[str, Any]:
         schemas_status = {schema: (schema in present) for schema in required_schemas}
         return {
             "connected": True,
-            "dialect": engine.dialect.name,
+            "dialect": dialect,
             "schemas": schemas_status,
             "error": None,
         }
     except SQLAlchemyError:
         return {
             "connected": False,
-            "dialect": engine.dialect.name,
+            "dialect": dialect,
             "schemas": {schema: False for schema in required_schemas},
             "error": "Database connection check failed.",
         }
     except Exception:
         return {
             "connected": False,
-            "dialect": "postgresql",
+            "dialect": dialect,
             "schemas": {schema: False for schema in required_schemas},
             "error": "Unexpected error during database health check.",
         }

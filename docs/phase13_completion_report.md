@@ -67,3 +67,13 @@ Following the Phase 13 read-only closure audit, two non-blocking configuration a
 2. **Docker Compose Quiet Flag Normalization:**
    - Updated `docker compose config --quiet` (which returned exit `125: unknown flag: --quiet` on local Docker Compose CLI) to the verified equivalent `docker compose config -q` across [.github/workflows/ci.yml](file:///c:/Projects/Medicortex-AI/.github/workflows/ci.yml), [deployment_and_recovery.md](file:///c:/Projects/Medicortex-AI/docs/deployment_and_recovery.md), [release_checklist.md](file:///c:/Projects/Medicortex-AI/docs/release_checklist.md), and [architecture.md](file:///c:/Projects/Medicortex-AI/docs/architecture.md).
 3. **Remote CI Status:** Remote GitHub Actions execution remains **pending** until the repository is committed and pushed to GitHub by the user.
+
+---
+
+## 6. GitHub Actions Backend Collection & Compose CI Fix
+
+1. **Lazy Database Engine Initialization ([database.py](file:///c:/Projects/Medicortex-AI/backend/app/core/database.py)):**
+   - Replaced eager import-time `engine = create_db_engine()` / `sessionmaker(bind=engine)` with thread-safe `get_engine()`, `get_session_local()`, lazy `SessionLocal(...)` factory wrapper, and PEP 562 `__getattr__("engine")` so importing ORM models or metadata never requires PostgreSQL credentials while `get_engine()` still fails closed when unconfigured (`test_orm_imports_do_not_require_db_credentials_while_engine_creation_fails_closed`).
+2. **CI Workflow Fixes ([.github/workflows/ci.yml](file:///c:/Projects/Medicortex-AI/.github/workflows/ci.yml)):**
+   - Added non-production test-only `POSTGRES_*` environment variables (`POSTGRES_USER=ci_test`, `POSTGRES_PASSWORD=ci_test_only`, `POSTGRES_HOST=127.0.0.1`, `POSTGRES_PORT=5432`, `POSTGRES_DB=medicortex_ci_test`) to `backend-unit-tests` (`tests/unit/` does not connect to live PostgreSQL, so no ephemeral PostgreSQL CI service container is required).
+   - Updated `compose-validation` to copy `.env.example` to a temporary `.env` (cleaned on `EXIT`) before `docker compose --env-file .env.example config -q` because `docker-compose.yml` requires `env_file: - .env` (`backend`) and `.env` is gitignored on CI runners.

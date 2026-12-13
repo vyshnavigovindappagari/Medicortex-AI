@@ -9,6 +9,13 @@ on:
 jobs:
   backend-unit-tests:
     runs-on: ubuntu-latest
+    env:
+      # Non-production CI-only placeholder DB environment variables; unit tests do not use live PostgreSQL.
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: medicortex_ci_test
+      POSTGRES_USER: ci_test
+      POSTGRES_PASSWORD: ci_test_only
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,5 +49,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Docker Compose syntax
-        run: docker compose --env-file .env.example config -q
+      - name: Validate Docker Compose syntax with sample env
+        run: |
+          cp .env.example .env
+          trap 'rm -f .env' EXIT
+          docker compose --env-file .env.example config -q

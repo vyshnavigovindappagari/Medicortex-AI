@@ -1,5 +1,11 @@
 """Unit tests for SQLAlchemy 2.x ORM metadata and safe database URL resolution."""
 
+import os
+import subprocess
+import sys
+
+import pytest
+
 from backend.app.core.config import Settings
 from backend.app.core.database import Base, EHR_SCHEMA, SAFETY_SCHEMA
 from backend.app.models import (
@@ -73,3 +79,42 @@ def test_build_database_url_encodes_special_characters() -> None:
     rendered = url.render_as_string(hide_password=False)
     assert "Pass%40Word%231@localhost:5432/test_db" in rendered
     assert "Pass@Word#1" not in cfg.safe_database_summary
+
+
+def test_orm_imports_do_not_require_db_credentials_while_engine_creation_fails_closed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensure importing ORM metadata is credential-free while get_engine() fails safely."""
+    from backend.app.core import database
+
+    env = os.environ.copy()
+    env["POSTGRES_USER"] = ""
+    env["POSTGRES_PASSWORD"] = ""
+    env["DATABASE_URL"] = ""
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import backend.app.models, backend.app.services.clinical_ml_service; "
+                "from backend.app.core.database import Base; assert len(Base.metadata.tables) == 10"
+            ),
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+
+    empty_cfg = Settings(
+        _env_file=None,
+        POSTGRES_USER="",
+        POSTGRES_PASSWORD="",
+        DATABASE_URL=None,
+    )
+    monkeypatch.setattr(database, "settings", empty_cfg)
+    monkeypatch.setattr(database, "_ENGINE", None)
+    monkeypatch.setattr(database, "_SESSION_FACTORY", None)
+    with pytest.raises(ValueError, match="Database credentials are not configured"):
+        database.get_engine()

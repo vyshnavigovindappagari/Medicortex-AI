@@ -101,5 +101,5 @@ When running partitioned `12B.3.0` feature-store preprocessing, all outputs stag
 
 ## 6. Continuous Integration & Runtime Artifacts (Phase 13)
 
-- Automated CI definition lives at `.github/workflows/ci.yml` covering Python unit tests (`pytest tests/unit -v`), frontend lint/Vitest/Vite production build, and Docker Compose schema validation (`docker compose --env-file .env.example config -q`).
+- Automated CI definition lives at `.github/workflows/ci.yml` covering Python unit tests (`pytest tests/unit -v` with non-production CI-only `POSTGRES_*` test environment variables), frontend lint/Vitest/Vite production build, and Docker Compose schema validation (`cp .env.example .env` + `docker compose --env-file .env.example config -q`).
 - Runtime prediction ledger writes to configurable `PREDICTION_HISTORY_PATH` (`./ml_artifacts/runtime/prediction_history.jsonl` by default; container deployments keep `./ml_artifacts:/app/ml_artifacts:ro` unless an isolated writable volume is mapped for runtime history).
