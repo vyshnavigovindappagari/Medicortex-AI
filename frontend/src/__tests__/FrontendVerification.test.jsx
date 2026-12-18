@@ -94,7 +94,7 @@ describe('Phase 11 Frontend Verification: Persistence, Loading, Empty States, Er
     expect(
       await screen.findByText(/No risk predictions or medication assessments have been executed/i)
     ).toBeInTheDocument();
-    expect(screen.getByText('Dr. Persisted')).toBeInTheDocument();
+    expect(screen.getAllByText('Dr. Persisted').length).toBeGreaterThanOrEqual(1);
     expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 
@@ -103,7 +103,7 @@ describe('Phase 11 Frontend Verification: Persistence, Loading, Empty States, Er
     apiClient.get.mockRejectedValueOnce({ response: { status: 401 } });
 
     renderRoutes(['/']);
-    expect(await screen.findByText(/Sign in to Workspace/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Welcome Back/i)).toBeInTheDocument();
     expect(window.sessionStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
   });
 
@@ -148,11 +148,11 @@ describe('Phase 11 Frontend Verification: Persistence, Loading, Empty States, Er
 
     const riskRender = renderRoutes(['/risk']);
     expect(
-      await screen.findByText(/to score the active patient snapshot via/i)
+      await screen.findByText(/evaluate the active patient profile/i)
     ).toBeInTheDocument();
     const runBtn = screen.getByRole('button', { name: /Run Risk Prediction/i });
     await user.click(runBtn);
-    expect(screen.getByRole('button', { name: /Predicting\.\.\./i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Assessing Risk\.\.\./i })).toBeDisabled();
 
     resolvePredict({
       data: {
@@ -170,11 +170,11 @@ describe('Phase 11 Frontend Verification: Persistence, Loading, Empty States, Er
 
     // 3. Medication and Unified CDSS empty states
     const medRender = renderRoutes(['/medications']);
-    expect(await screen.findByText(/Execute ranking or safety screening/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Screened Medication Candidates/i)).toBeInTheDocument();
     medRender.unmount();
 
     const cdssRender = renderRoutes(['/decision-support']);
-    expect(await screen.findByText(/Run the Unified CDSS endpoint/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Run the integrated decision support assessment/i)).toBeInTheDocument();
     cdssRender.unmount();
 
     expect(consoleErrorSpy).not.toHaveBeenCalled();

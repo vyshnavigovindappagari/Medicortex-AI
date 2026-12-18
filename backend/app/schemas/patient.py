@@ -1,7 +1,7 @@
 """Pydantic v2 schemas for ehr.patients."""
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -47,3 +47,28 @@ class PatientRead(BaseModel):
     dod: date | None
     split_group: SplitGroup
     created_at: datetime
+
+
+class PatientClinicalContextRead(BaseModel):
+    """Patient-scoped EHR pre-index clinical context hydrated on patient selection."""
+
+    subject_id: int
+    patient_key: str
+    gender: str
+    dob: date
+    age_at_admission: float | None = None
+    is_age_89_plus: bool = False
+    hadm_id: int | None = None
+    admission_time: datetime | None = None
+    prediction_index_time: datetime | None = None
+    vitals_and_labs: dict[str, float | None] = Field(default_factory=dict)
+    timestamped_measurements: list[dict[str, Any]] = Field(default_factory=list)
+    pre_index_diagnoses: list[dict[str, Any]] = Field(default_factory=list)
+    historical_medications: list[dict[str, Any]] = Field(default_factory=list)
+    active_ingredient_ids: list[int] | None = None
+    known_allergy_classes: list[str] | None = None
+    clinical_note_available: bool = False
+    clinical_note_charttime: datetime | None = None
+    data_availability: dict[str, Any] = Field(default_factory=dict)
+    missing_fields: list[str] = Field(default_factory=list)
+    clinical_notice: str

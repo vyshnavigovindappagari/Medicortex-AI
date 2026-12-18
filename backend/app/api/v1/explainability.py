@@ -105,6 +105,7 @@ def explain_unified(
         rule_source_mode=payload.rule_source_mode,
         db=db,
         registry=registry,
+        record_history=False,
     )
     return {
         "generated_at_utc": res.generated_at_utc,
@@ -113,4 +114,5 @@ def explain_unified(
         "risk_prediction_explanations": res.risk_prediction_explanations,
         "medication_ranking_explanations": res.medication_ranking_explanations,
         "missing_information_warnings": res.missing_information_warnings,
+        "unified_narrative_summary": res.unified_narrative_summary,
     }

@@ -102,7 +102,7 @@ describe('Authentication, Protected Routes, RBAC & Responsive Layout', () => {
 
   it('redirects unauthenticated requests on protected routes to LoginPage', async () => {
     renderAt(['/risk']);
-    expect(await screen.findByText(/Sign in to Workspace/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Welcome Back/i)).toBeInTheDocument();
   });
 
   it('logs in via /api/v1/auth/login and lands on Dashboard with real backend telemetry', async () => {
@@ -131,9 +131,9 @@ describe('Authentication, Protected Routes, RBAC & Responsive Layout', () => {
     expect(
       await screen.findByText(/Clinical Decision Support Overview/i)
     ).toBeInTheDocument();
-    expect(await screen.findByText(/12 stored DB patient records/i)).toBeInTheDocument();
-    // Non-admin user must NOT see Admin Users & RBAC link
-    expect(screen.queryByText(/Users & RBAC/i)).not.toBeInTheDocument();
+    expect(await screen.findByText(/12 stored patient records/i)).toBeInTheDocument();
+    // Non-admin user must NOT see User Management link
+    expect(screen.queryByText(/User Management/i)).not.toBeInTheDocument();
   });
 
   it('displays API authentication error on invalid login', async () => {
@@ -168,7 +168,7 @@ describe('Authentication, Protected Routes, RBAC & Responsive Layout', () => {
     await user.type(screen.getByLabelText(/^Username$/i), 'new_researcher');
     await user.type(screen.getByLabelText(/^Email$/i), 'new@hospital.example');
     await user.type(screen.getByLabelText(/Password/i), 'ValidPass123!');
-    await user.click(screen.getByRole('button', { name: /Register Researcher Account/i }));
+    await user.click(screen.getByRole('button', { name: /Create Account/i }));
 
     expect(await screen.findByText(/created with role/i)).toHaveTextContent(/researcher/i);
   });
@@ -222,14 +222,95 @@ describe('Authentication, Protected Routes, RBAC & Responsive Layout', () => {
     });
 
     renderAt(['/admin/users']);
-    expect(await screen.findByText(/Users & RBAC Administration/i)).toBeInTheDocument();
-    expect(screen.getByText(/Users & RBAC$/i)).toBeInTheDocument();
+    expect(await screen.findByText(/User & Role Administration/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /User Management/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Profile & Security/i })).not.toBeInTheDocument();
 
     const openBtn = screen.getByRole('button', { name: /Open navigation menu/i });
     await user.click(openBtn);
     expect(screen.getByRole('button', { name: /Close navigation menu/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Logout/i }));
-    expect(await screen.findByText(/Sign in to Workspace/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Open profile menu/i }));
+    expect(screen.getByRole('menuitem', { name: /My Profile/i })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Security/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: /Logout/i }));
+    expect(await screen.findByText(/Welcome Back/i)).toBeInTheDocument();
+  });
+
+  it('logs in Clinician via common login, redirects to /assessment, and hides Admin nav', async () => {
+    const user = userEvent.setup();
+    apiClient.post.mockResolvedValueOnce({
+      data: {
+        access_token: 'clinician-jwt-token',
+        token_type: 'bearer',
+        expires_in: 3600,
+        user: {
+          user_id: 3,
+          username: 'dr_clinician',
+          full_name: 'Dr. Clinician',
+          role: 'clinician',
+          is_active: true,
+        },
+      },
+    });
+    mockDashboardGets();
+
+    renderAt(['/login']);
+    await user.type(screen.getByLabelText(/Username or Email/i), 'dr_clinician');
+    await user.type(screen.getByLabelText(/Password/i), 'ClinPass123!');
+    await user.click(screen.getByRole('button', { name: /Sign In/i }));
+
+    expect(await screen.findByText(/Patient Clinical Assessment/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/^clinician$/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('link', { name: /User Management/i })).not.toBeInTheDocument();
+  });
+
+  it('logs in Admin via common login, redirects to /admin/users, and provisions Clinician accounts', async () => {
+    const user = userEvent.setup();
+    apiClient.post
+      .mockResolvedValueOnce({
+        data: {
+          access_token: 'admin-jwt-token',
+          token_type: 'bearer',
+          expires_in: 3600,
+          user: {
+            user_id: 1,
+            username: 'sys_admin',
+            full_name: 'Admin User',
+            role: 'admin',
+            is_active: true,
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          user_id: 8,
+          username: 'new_clinician',
+          email: 'new_clinician@hospital.test',
+          full_name: 'Dr. New Clinician',
+          role: 'clinician',
+          is_active: true,
+        },
+      });
+    mockDashboardGets();
+
+    renderAt(['/login']);
+    await user.type(screen.getByLabelText(/Username or Email/i), 'sys_admin');
+    await user.type(screen.getByLabelText(/Password/i), 'AdminPass123!');
+    await user.click(screen.getByRole('button', { name: /Sign In/i }));
+
+    expect(await screen.findByText(/User & Role Administration/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /User Management/i })).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/New user full name/i), 'Dr. New Clinician');
+    await user.type(screen.getByLabelText(/New user username/i), 'new_clinician');
+    await user.type(screen.getByLabelText(/New user email/i), 'new_clinician@hospital.test');
+    await user.type(screen.getByLabelText(/New user password/i), 'ClinPass123!');
+    await user.selectOptions(screen.getByLabelText(/New user role/i), 'clinician');
+    await user.click(screen.getByRole('button', { name: /^Create$/i }));
+
+    expect(
+      await screen.findByText(/Account new_clinician created with role clinician/i)
+    ).toBeInTheDocument();
   });
 });

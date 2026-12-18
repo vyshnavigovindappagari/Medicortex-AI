@@ -1,33 +1,53 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, Lock, Network, ShieldCheck, Sparkles, User } from 'lucide-react';
+import { Activity, HeartPulse, Lightbulb, Lock, Pill, User } from 'lucide-react';
 import { formatApiError } from '../api/client';
 import { DisclaimerBanner, ErrorAlert } from '../components/DisclaimerBanner';
 import { useAuth } from '../context/AuthContext';
 
-const CAPABILITY_PILLARS = [
+const FEATURE_CARDS = [
   {
-    icon: Sparkles,
-    title: 'Multimodal Calibrated Risk Engine',
-    detail: 'Branch A fuses LightGBM structured features with Bio_ClinicalBERT note embeddings.',
+    icon: HeartPulse,
+    title: 'Patient Risk Assessment',
+    detail:
+      'Review calibrated mortality and 30-day hospital readmission risks grounded in patient history, labs, and clinical notes.',
   },
   {
-    icon: Network,
-    title: 'Inductive Ranking & Deterministic Safety',
-    detail: 'Branch B GraphSAGE + BPR paired with rule-based DDI and contraindication screening.',
+    icon: Pill,
+    title: 'Medication Safety',
+    detail:
+      'Screen candidate therapies against drug interactions, contraindications, dosing limits, and known patient allergies.',
   },
   {
-    icon: ShieldCheck,
-    title: 'Patient-Centric XAI & Governance',
-    detail: 'SHAP, Integrated Gradients, and GNNExplainer with leakage-guarded clinical inputs.',
+    icon: Lightbulb,
+    title: 'Explainable Clinical Insights',
+    detail:
+      'Inspect key patient measurements, note highlights, and medication drivers behind every recommendation.',
   },
 ];
+
+function getPostLoginDestination(role, requestedFrom) {
+  if (
+    typeof requestedFrom === 'string' &&
+    requestedFrom.startsWith('/') &&
+    !['/login', '/register'].includes(requestedFrom)
+  ) {
+    if (requestedFrom.startsWith('/admin') && role !== 'admin') {
+      return role === 'clinician' ? '/assessment' : '/';
+    }
+    return requestedFrom;
+  }
+
+  if (role === 'admin') return '/admin/users';
+  if (role === 'clinician') return '/assessment';
+  return '/';
+}
 
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTarget = location.state?.from || '/';
+  const requestedFrom = location.state?.from;
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -39,8 +59,9 @@ export function LoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      await login({ username: username.trim(), password });
-      navigate(redirectTarget, { replace: true });
+      const authenticatedUser = await login({ username: username.trim(), password });
+      const destination = getPostLoginDestination(authenticatedUser?.role, requestedFrom);
+      navigate(destination, { replace: true });
     } catch (err) {
       setError(formatApiError(err, 'Invalid username or password.'));
     } finally {
@@ -69,28 +90,24 @@ export function LoginPage() {
             <div>
               <h1 className="text-xl font-bold tracking-tight text-white">MediCortex AI</h1>
               <p className="text-xs font-medium text-teal-300">
-                Clinical Intelligence &amp; Medication Safety
+                Clinical Decision Support &amp; Medication Safety
               </p>
             </div>
           </div>
 
-          <div className="mt-10 hidden space-y-4 lg:block">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/30 bg-teal-500/15 px-3 py-1 text-xs font-semibold text-teal-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
-              Synthetic Research Prototype
-            </span>
+          <div className="mt-10 hidden space-y-3 lg:block">
             <h2 className="text-2xl font-bold leading-snug tracking-tight text-white">
-              Patient-Centric Clinical Risk Assessment &amp; Medication Decision Support
+              Clear Risk Visibility &amp; Safer Medication Decisions
             </h2>
             <p className="text-sm leading-relaxed text-indigo-100/80">
-              Unified FastAPI + PyTorch clinical workspace built with strict temporal leakage
-              controls, deterministic safety separation, and reproducible provenance tracking.
+              Supporting clinicians, researchers, and administrators with structured risk summaries,
+              automated safety screening, and transparent clinical insights.
             </p>
           </div>
         </div>
 
-        <div className="relative z-10 mt-8 hidden space-y-4 lg:block">
-          {CAPABILITY_PILLARS.map((item) => {
+        <div className="relative z-10 mt-8 hidden space-y-3.5 lg:block">
+          {FEATURE_CARDS.map((item) => {
             const Icon = item.icon;
             return (
               <div
@@ -110,30 +127,27 @@ export function LoginPage() {
         </div>
 
         <p className="relative z-10 mt-6 hidden text-xs text-indigo-200/70 lg:block">
-          Research Decision Support Only &bull; All clinical actions require licensed clinician
-          verification.
+          Decision Support Only &bull; All clinical actions require qualified clinician review.
         </p>
       </aside>
 
       {/* Right Sign-In Form */}
       <main className="flex flex-1 flex-col justify-center px-4 py-10 sm:px-8 lg:px-14">
-        <div className="mx-auto w-full max-w-md space-y-6">
+        <div className="mx-auto w-full max-w-md space-y-5">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-7 shadow-xl shadow-slate-900/5 sm:p-8">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-slate-900">
-                  Sign in to Workspace
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Authenticated via FastAPI JWT Bearer tokens with backend RBAC enforcement.
-                </p>
-              </div>
-              <span className="rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-[#4f46e5]">
-                JWT Auth
-              </span>
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900">Welcome Back</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Sign in to access your clinical workspace.
+              </p>
+              <p className="mt-2 rounded-lg border border-slate-200/80 bg-[#f6f8fc] px-3 py-2 text-xs text-slate-600">
+                Single sign-in for <strong>Researcher</strong>, <strong>Clinician</strong>, and{' '}
+                <strong>Administrator</strong> accounts. Access adjusts automatically to your
+                assigned role.
+              </p>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               <ErrorAlert message={error} />
 
               <div>
@@ -196,12 +210,12 @@ export function LoginPage() {
             </form>
 
             <div className="mt-6 border-t border-slate-100 pt-5 text-center text-xs text-slate-600">
-              Need a Researcher account?{' '}
+              New Researcher to the workspace?{' '}
               <Link
                 to="/register"
                 className="font-semibold text-[#4f46e5] transition hover:text-indigo-700 hover:underline"
               >
-                Register public account
+                Create an account
               </Link>
             </div>
           </div>

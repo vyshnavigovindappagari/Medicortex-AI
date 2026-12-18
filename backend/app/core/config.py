@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     RAG_MIN_SIMILARITY: float = 0.08
     CLINICAL_BERT_MODEL_NAME: str = "emilyalsentzer/Bio_ClinicalBERT"
 
+    # Optional external regulatory intelligence configuration (never embed secrets)
+    FDA_API_KEY: str = Field(default="", repr=False)
+    CDSCO_VERIFIED_PATH: str = ""
+    REGULATORY_HTTP_TIMEOUT_SECONDS: float = 8.0
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""

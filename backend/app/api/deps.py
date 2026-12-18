@@ -31,6 +31,7 @@ def get_current_user(
     try:
         payload = decode_access_token(token)
         user_id = int(payload["sub"])
+        token_role = str(payload["role"])
     except (TokenValidationError, KeyError, TypeError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -43,6 +44,12 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authenticated user no longer exists.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if token_role != user.role:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication token role claim does not match account.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
@@ -78,6 +85,7 @@ def require_roles(*allowed_roles: UserRole) -> Callable[[User], User]:
 
 
 require_admin = require_roles(UserRole.ADMIN)
+require_clinician_only = require_roles(UserRole.CLINICIAN)
 require_clinical_writer = require_roles(UserRole.ADMIN, UserRole.CLINICIAN)
 require_authenticated = require_roles(
     UserRole.ADMIN, UserRole.CLINICIAN, UserRole.RESEARCHER

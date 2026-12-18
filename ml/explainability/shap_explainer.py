@@ -21,6 +21,7 @@ from .config import (
     SHAP_DIR,
     ShapConfig,
 )
+from .narrative import build_shap_narrative
 
 
 def _extract_positive_class_shap(
@@ -145,6 +146,12 @@ def explain_lightgbm_endpoint(
                 "raw_margin": float(test_margins[i]),
                 "shap_base_value": float(test_base),
                 "top_contributing_features": top_feats,
+                "narrative": build_shap_narrative(
+                    endpoint=dataset.task_name,
+                    predicted_p_gbm=float(p_test_after[i]),
+                    shap_base_value=float(test_base),
+                    top_contributing_features=top_feats,
+                ),
             }
         )
 

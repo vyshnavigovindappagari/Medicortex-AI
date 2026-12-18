@@ -1,19 +1,23 @@
-"""Unified Clinical Decision Support & Model Status APIs (Modules 1 & 7)."""
+"""Unified Clinical Decision Support, Model Status & Clinician Review APIs."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
 from ...core.database import get_db
 from ...core.rate_limit import rate_limit
 from ...models.user import User
 from ...schemas.clinical_support import (
+    ClinicianReviewCreate,
+    ClinicianReviewListResponse,
+    ClinicianReviewRead,
+    ClinicianReviewUpdate,
     ModelStatusResponse,
     UnifiedCdssResponse,
     UnifiedExplainRequest,
 )
-from ...services import clinical_ml_service
+from ...services import clinical_ml_service, clinician_review_service
 from ...services.model_registry import ModelRegistry, get_model_registry
-from ..deps import require_authenticated
+from ..deps import require_authenticated, require_clinical_writer
 
 router = APIRouter(prefix="/decision-support", tags=["Unified Clinical Decision Support"])
 
@@ -56,4 +60,85 @@ def assess_patient_cdss(
         registry=registry,
         user_id=current_user.user_id,
         user_role=current_user.role,
+    )
+
+
+@router.get(
+    "/reviews",
+    response_model=ClinicianReviewListResponse,
+    summary="List persisted clinician reviews",
+)
+def list_reviews(
+    patient_identifier: str | None = Query(default=None),
+    assessment_identifier: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_authenticated),
+) -> ClinicianReviewListResponse:
+    """List auditable clinician reviews filtered by patient or assessment identifier."""
+    return clinician_review_service.list_clinician_reviews(
+        db,
+        patient_identifier=patient_identifier,
+        assessment_identifier=assessment_identifier,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/reviews/by-assessment/{assessment_identifier}",
+    response_model=ClinicianReviewRead,
+    summary="Retrieve clinician review associated with an assessment",
+)
+def get_review_for_assessment(
+    assessment_identifier: str,
+    patient_identifier: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_authenticated),
+) -> ClinicianReviewRead:
+    """Retrieve a persisted clinician review for the specified assessment."""
+    return clinician_review_service.get_review_by_assessment(
+        db,
+        assessment_identifier,
+        patient_identifier=patient_identifier,
+    )
+
+
+@router.post(
+    "/reviews",
+    response_model=ClinicianReviewRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Save a new clinician review (Clinician / Admin)",
+)
+def save_clinician_review(
+    payload: ClinicianReviewCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_clinical_writer),
+) -> ClinicianReviewRead:
+    """Persist a clinician review associated with a patient and assessment."""
+    return clinician_review_service.create_clinician_review(
+        db, payload, current_user=current_user
+    )
+
+
+@router.patch(
+    "/reviews/{review_id}",
+    response_model=ClinicianReviewRead,
+    summary="Update an existing clinician review (Clinician / Admin)",
+)
+@router.put(
+    "/reviews/{review_id}",
+    response_model=ClinicianReviewRead,
+    include_in_schema=False,
+)
+def update_clinician_review(
+    review_id: int,
+    payload: ClinicianReviewUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_clinical_writer),
+) -> ClinicianReviewRead:
+    """Update an existing persisted clinician review with clinician audit attribution."""
+    return clinician_review_service.update_clinician_review(
+        db, review_id, payload, current_user=current_user
     )

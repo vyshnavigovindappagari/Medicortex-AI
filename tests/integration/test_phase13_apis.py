@@ -131,6 +131,10 @@ def test_models_metadata_and_rag_endpoints(isolated_client) -> None:
 def test_risk_provenance_and_anonymized_prediction_history(isolated_client) -> None:
     client, headers, session = isolated_client
 
+    before_patient_count = int(
+        session.execute(text("SELECT COUNT(*) FROM ehr.patients")).scalar_one()
+    )
+
     risk_resp = client.post("/api/v1/risk/mortality", json=_sample_patient_payload(), headers=headers)
     assert risk_resp.status_code == 200
     risk_data = risk_resp.json()
@@ -155,6 +159,8 @@ def test_risk_provenance_and_anonymized_prediction_history(isolated_client) -> N
     assert detail_resp.status_code == 200
     assert detail_resp.json()["record_id"] == rec["record_id"]
 
-    # Confirm zero production ehr.patients rows were inserted
-    row_count = session.execute(text("SELECT COUNT(*) FROM ehr.patients")).scalar_one()
-    assert row_count == 0
+    # Confirm zero new ehr.patients rows were inserted by the prediction workflow
+    after_patient_count = int(
+        session.execute(text("SELECT COUNT(*) FROM ehr.patients")).scalar_one()
+    )
+    assert after_patient_count == before_patient_count

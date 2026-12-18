@@ -1,4 +1,5 @@
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
+import { ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function ProtectedRoute({ children, allowedRoles = null }) {
@@ -21,12 +22,24 @@ export function ProtectedRoute({ children, allowedRoles = null }) {
 
   if (allowedRoles && !allowedRoles.includes(user?.role)) {
     return (
-      <div className="mx-auto max-w-2xl rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900 shadow-sm">
-        <h2 className="text-lg font-semibold">Access Restricted</h2>
-        <p className="mt-1 text-sm">
-          Your role (<span className="font-mono font-medium">{user?.role}</span>) does not have
-          permission to view this administrative workspace.
-        </p>
+      <div className="mx-auto max-w-2xl rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900 shadow-xs">
+        <div className="flex items-start gap-3">
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" aria-hidden="true" />
+          <div>
+            <h2 className="text-lg font-semibold">Access Restricted</h2>
+            <p className="mt-1 text-sm">
+              Your role (<span className="font-mono font-medium">{user?.role}</span>) does not have
+              permission to access this workspace section (requires:{' '}
+              <span className="font-mono font-medium">{allowedRoles.join(', ')}</span>).
+            </p>
+            <Link
+              to="/"
+              className="mt-4 inline-flex items-center rounded-xl border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-900 transition hover:bg-rose-100"
+            >
+              Return to Dashboard
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }

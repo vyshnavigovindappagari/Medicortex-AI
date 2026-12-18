@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   CheckCircle2,
@@ -15,7 +15,12 @@ import { StatusBadge } from '../components/StatusBadge';
 import { useClinicalSession } from '../context/ClinicalSessionContext';
 import { CANONICAL_VITALS_LABS, SYNTHETIC_INGREDIENT_OPTIONS } from '../utils/clinicalDefaults';
 
+const VITAL_KEYS = new Set(['heart_rate', 'systolic_bp', 'respiratory_rate', 'temperature', 'spo2']);
+const VITAL_FIELDS = CANONICAL_VITALS_LABS.filter((item) => VITAL_KEYS.has(item.key));
+const LAB_FIELDS = CANONICAL_VITALS_LABS.filter((item) => !VITAL_KEYS.has(item.key));
+
 export function PatientAssessmentPage() {
+  const navigate = useNavigate();
   const {
     patientDraft,
     updatePatientDraft,
@@ -26,11 +31,33 @@ export function PatientAssessmentPage() {
   } = useClinicalSession();
 
   const [validating, setValidating] = useState(false);
+  const submitGuardRef = useRef(false);
   const [error, setError] = useState('');
   const [newIcd, setNewIcd] = useState('');
   const [newAllergy, setNewAllergy] = useState('');
+  const [confirmProceed, setConfirmProceed] = useState(false);
+
+  const missingVitalsLabs = CANONICAL_VITALS_LABS.filter(
+    (m) =>
+      patientDraft.vitals_and_labs?.[m.key] === null ||
+      patientDraft.vitals_and_labs?.[m.key] === undefined ||
+      patientDraft.vitals_and_labs?.[m.key] === ''
+  );
+
+  const ageInvalid =
+    patientDraft.age_at_admission === '' ||
+    patientDraft.age_at_admission === null ||
+    patientDraft.age_at_admission === undefined ||
+    Number(patientDraft.age_at_admission) < 18 ||
+    Number(patientDraft.age_at_admission) > 120;
+
+  const indexMs = Date.parse(patientDraft.prediction_index_time || '');
+  const admitMs = Date.parse(patientDraft.admission_time || '');
+  const timeOrderInvalid =
+    !Number.isNaN(indexMs) && !Number.isNaN(admitMs) && indexMs <= admitMs;
 
   const handleVitalChange = (key, rawVal) => {
+    setConfirmProceed(false);
     updatePatientDraft((prev) => ({
       ...prev,
       vitals_and_labs: {
@@ -41,6 +68,7 @@ export function PatientAssessmentPage() {
   };
 
   const handleToggleActiveIngredient = (id) => {
+    setConfirmProceed(false);
     updatePatientDraft((prev) => {
       const current = prev.active_ingredient_ids || [];
       const next = current.includes(id)
@@ -56,6 +84,7 @@ export function PatientAssessmentPage() {
   const handleAddDiagnosis = () => {
     const code = newIcd.trim();
     if (!code) return;
+    setConfirmProceed(false);
     updatePatientDraft((prev) => ({
       ...prev,
       pre_index_diagnoses: [
@@ -71,6 +100,7 @@ export function PatientAssessmentPage() {
   };
 
   const handleDiagnosisUpdate = (idx, patch) => {
+    setConfirmProceed(false);
     updatePatientDraft((prev) => ({
       ...prev,
       pre_index_diagnoses: prev.pre_index_diagnoses.map((d, i) =>
@@ -80,6 +110,7 @@ export function PatientAssessmentPage() {
   };
 
   const handleRemoveDiagnosis = (idx) => {
+    setConfirmProceed(false);
     updatePatientDraft((prev) => ({
       ...prev,
       pre_index_diagnoses: prev.pre_index_diagnoses.filter((_, i) => i !== idx),
@@ -87,6 +118,7 @@ export function PatientAssessmentPage() {
   };
 
   const handleAddHistoricalMed = () => {
+    setConfirmProceed(false);
     updatePatientDraft((prev) => ({
       ...prev,
       historical_medications: [
@@ -104,6 +136,7 @@ export function PatientAssessmentPage() {
   };
 
   const handleHistoricalMedUpdate = (idx, patch) => {
+    setConfirmProceed(false);
     updatePatientDraft((prev) => ({
       ...prev,
       historical_medications: prev.historical_medications.map((m, i) =>
@@ -113,6 +146,7 @@ export function PatientAssessmentPage() {
   };
 
   const handleRemoveHistoricalMed = (idx) => {
+    setConfirmProceed(false);
     updatePatientDraft((prev) => ({
       ...prev,
       historical_medications: prev.historical_medications.filter((_, i) => i !== idx),
@@ -122,6 +156,7 @@ export function PatientAssessmentPage() {
   const handleAddAllergy = () => {
     const cleaned = newAllergy.trim().toLowerCase();
     if (!cleaned) return;
+    setConfirmProceed(false);
     updatePatientDraft((prev) => {
       const existing = prev.known_allergy_classes || [];
       if (existing.includes(cleaned)) return prev;
@@ -132,12 +167,15 @@ export function PatientAssessmentPage() {
 
   const handleValidate = async (event) => {
     event.preventDefault();
+    if (submitGuardRef.current || validating) return;
+    submitGuardRef.current = true;
     setError('');
     setValidating(true);
     try {
       const payload = getSanitizedPayload();
       const res = await clinicalInputService.validate(payload);
       setValidationResult(res);
+      setConfirmProceed(false);
     } catch (err) {
       setValidationResult(null);
       setError(
@@ -145,57 +183,68 @@ export function PatientAssessmentPage() {
       );
     } finally {
       setValidating(false);
+      submitGuardRef.current = false;
     }
   };
 
+  const loadSyntheticPreset = (key) => {
+    setError('');
+    setConfirmProceed(false);
+    applyPreset(key);
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
         <div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900">
             Patient Clinical Assessment
           </h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            Configure pre-index measurements, diagnoses, medications, and optional clinical notes
-            under backend temporal leakage controls.
+            Enter pre-index patient data across structured clinical sections. All inputs stay in
+            memory and remain strictly separated from real clinical EHR tables.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-slate-500">Synthetic Demo Fixtures:</span>
           <button
             type="button"
-            onClick={() => applyPreset('standard')}
+            onClick={() => loadSyntheticPreset('standard')}
             className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
-            Load Standard Synthetic Case
+            Load Standard Case
           </button>
           <button
             type="button"
-            onClick={() => applyPreset('high_risk')}
+            onClick={() => loadSyntheticPreset('high_risk')}
             className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-900 transition hover:bg-amber-100"
           >
-            Load High-Risk Synthetic Case
+            Load High-Risk Case
           </button>
         </div>
       </div>
 
-      <form onSubmit={handleValidate} className="space-y-6">
+      <form onSubmit={handleValidate} className="space-y-5">
         <ErrorAlert message={error} />
 
-        {/* Demographics & Temporal Landmark */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-900">
-            1. Demographics &amp; Prediction Index Window
-          </h3>
-          <p className="text-xs text-slate-500">
-            All clinical measurements, diagnoses, medications, and notes must precede{' '}
-            <code className="font-mono">prediction_index_time</code>.
-          </p>
+        {/* 1. Patient Demographics */}
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold text-slate-900">1. Patient Demographics</h3>
+              <p className="text-xs text-slate-500">
+                Required age (18–120 years) and assessment reference window for temporal leakage
+                gating.
+              </p>
+            </div>
+            {ageInvalid && <StatusBadge status="flagged">Age Check Required</StatusBadge>}
+          </div>
 
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label htmlFor="age-input" className="block text-xs font-medium text-slate-700">
-                Age at Admission (18-120)
+                Age at Admission (years) <span className="text-rose-600">*</span>
               </label>
               <input
                 id="age-input"
@@ -203,13 +252,19 @@ export function PatientAssessmentPage() {
                 min={18}
                 max={120}
                 value={patientDraft.age_at_admission ?? ''}
-                onChange={(e) =>
+                onChange={(e) => {
+                  setConfirmProceed(false);
                   updatePatientDraft({
                     age_at_admission: e.target.value === '' ? '' : Number(e.target.value),
-                  })
-                }
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  });
+                }}
+                className={`mt-1 w-full rounded-lg border px-3 py-1.5 text-sm ${
+                  ageInvalid ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
+                }`}
               />
+              {ageInvalid && (
+                <p className="mt-1 text-[11px] text-rose-700">Enter an adult age between 18 and 120.</p>
+              )}
             </div>
 
             <div>
@@ -219,8 +274,11 @@ export function PatientAssessmentPage() {
               <select
                 id="gender-select"
                 value={patientDraft.gender || ''}
-                onChange={(e) => updatePatientDraft({ gender: e.target.value || null })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                onChange={(e) => {
+                  setConfirmProceed(false);
+                  updatePatientDraft({ gender: e.target.value || null });
+                }}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
               >
                 <option value="">Unspecified</option>
                 <option value="F">Female (F)</option>
@@ -237,28 +295,41 @@ export function PatientAssessmentPage() {
                 id="admission-time"
                 type="text"
                 value={patientDraft.admission_time || ''}
-                onChange={(e) => updatePatientDraft({ admission_time: e.target.value })}
+                onChange={(e) => {
+                  setConfirmProceed(false);
+                  updatePatientDraft({ admission_time: e.target.value });
+                }}
                 placeholder="2026-01-10T08:00:00Z"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 font-mono text-xs"
               />
             </div>
 
             <div>
               <label htmlFor="index-time" className="block text-xs font-medium text-slate-700">
-                Prediction Index Time (ISO UTC)
+                Assessment Reference Time (UTC)
               </label>
               <input
                 id="index-time"
                 type="text"
                 value={patientDraft.prediction_index_time || ''}
-                onChange={(e) => updatePatientDraft({ prediction_index_time: e.target.value })}
+                onChange={(e) => {
+                  setConfirmProceed(false);
+                  updatePatientDraft({ prediction_index_time: e.target.value });
+                }}
                 placeholder="2026-01-11T08:00:00Z"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs"
+                className={`mt-1 w-full rounded-lg border px-3 py-1.5 font-mono text-xs ${
+                  timeOrderInvalid ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300'
+                }`}
               />
+              {timeOrderInvalid && (
+                <p className="mt-1 text-[11px] text-rose-700">
+                  Reference time must be after admission time.
+                </p>
+              )}
             </div>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center gap-6 text-sm">
+          <div className="mt-4 flex flex-wrap items-center gap-6 text-xs">
             <label className="inline-flex items-center gap-2 text-slate-700">
               <input
                 type="checkbox"
@@ -266,7 +337,7 @@ export function PatientAssessmentPage() {
                 onChange={(e) => updatePatientDraft({ has_icu_stay: e.target.checked })}
                 className="rounded border-slate-300"
               />
-              ICU Stay Observed Pre-Index
+              Prior ICU Stay Documented
             </label>
 
             <label className="inline-flex items-center gap-2 text-slate-700">
@@ -276,11 +347,11 @@ export function PatientAssessmentPage() {
                 onChange={(e) => updatePatientDraft({ is_age_89_plus: e.target.checked })}
                 className="rounded border-slate-300"
               />
-              MIMIC-IV Age 89+ De-identified Flag
+              Patient Aged 89+ (De-identified Shift Convention)
             </label>
 
             <div className="flex items-center gap-2">
-              <label htmlFor="icu-count" className="text-xs font-medium text-slate-700">
+              <label htmlFor="icu-count" className="font-medium text-slate-700">
                 ICU Stay Count:
               </label>
               <input
@@ -292,332 +363,380 @@ export function PatientAssessmentPage() {
                 onChange={(e) =>
                   updatePatientDraft({ icu_stay_count: Number(e.target.value || 0) })
                 }
-                className="w-20 rounded-lg border border-slate-300 px-2.5 py-1 text-sm"
+                className="w-20 rounded-lg border border-slate-300 px-2.5 py-1 text-xs"
               />
             </div>
           </div>
         </section>
 
-        {/* Vitals & Labs */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+        {/* 2. Vital Signs & 3. Laboratory Results */}
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-semibold text-slate-900">
-                2. Pre-Index Vital Signs &amp; Laboratory Measurements
-              </h3>
+              <h3 className="text-base font-semibold text-slate-900">2. Vital Signs</h3>
               <p className="text-xs text-slate-500">
-                Leave fields blank to test explicit missing-value handling and safety screening
-                unresolved warnings.
+                Pre-index bedside observations with explicit measurement units. Blank values trigger
+                median imputation warnings during inference.
               </p>
             </div>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                setConfirmProceed(false);
                 updatePatientDraft({
                   vitals_and_labs: Object.fromEntries(
                     CANONICAL_VITALS_LABS.map((item) => [item.key, null])
                   ),
-                })
-              }
+                });
+              }}
               className="rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
             >
               Clear All Labs/Vitals
             </button>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-            {CANONICAL_VITALS_LABS.map((metric) => (
-              <div key={metric.key}>
-                <label
-                  htmlFor={`vital-${metric.key}`}
-                  className="block text-xs font-medium text-slate-700"
-                >
-                  {metric.label} <span className="text-slate-400">({metric.unit})</span>
-                </label>
-                <input
-                  id={`vital-${metric.key}`}
-                  type="number"
-                  step={metric.step}
-                  value={patientDraft.vitals_and_labs?.[metric.key] ?? ''}
-                  onChange={(e) => handleVitalChange(metric.key, e.target.value)}
-                  placeholder={metric.placeholder}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-              </div>
-            ))}
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+            {VITAL_FIELDS.map((metric) => {
+              const isEmpty =
+                patientDraft.vitals_and_labs?.[metric.key] === null ||
+                patientDraft.vitals_and_labs?.[metric.key] === undefined ||
+                patientDraft.vitals_and_labs?.[metric.key] === '';
+              return (
+                <div key={metric.key}>
+                  <label
+                    htmlFor={`vital-${metric.key}`}
+                    className="block text-xs font-medium text-slate-700"
+                  >
+                    {metric.label} <span className="text-slate-400">({metric.unit})</span>
+                  </label>
+                  <input
+                    id={`vital-${metric.key}`}
+                    type="number"
+                    step={metric.step}
+                    value={patientDraft.vitals_and_labs?.[metric.key] ?? ''}
+                    onChange={(e) => handleVitalChange(metric.key, e.target.value)}
+                    placeholder={metric.placeholder}
+                    className={`mt-1 w-full rounded-lg border px-3 py-1.5 text-sm ${
+                      isEmpty ? 'border-amber-300 bg-amber-50/30' : 'border-slate-300'
+                    }`}
+                  />
+                </div>
+              );
+            })}
           </div>
         </section>
 
-        {/* Pre-index Diagnoses */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
-          <h3 className="text-base font-semibold text-slate-900">
-            3. Pre-Index Diagnoses &amp; Active Safety Context
-          </h3>
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+          <h3 className="text-base font-semibold text-slate-900">3. Laboratory Results</h3>
           <p className="text-xs text-slate-500">
-            Billing codes are flagged as leakage risks; active ingredients and allergies drive
-            deterministic DDI &amp; contraindication screening.
+            Serum chemistry, hematology, and coagulation measurements (e.g., Serum Creatinine and
+            INR are also checked by deterministic contraindication rules).
           </p>
 
-          <div className="mt-4 grid gap-6 lg:grid-cols-2">
-            {/* Diagnoses */}
-            <div className="space-y-3">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newIcd}
-                  onChange={(e) => setNewIcd(e.target.value)}
-                  placeholder="Add ICD code (e.g. 5859)"
-                  aria-label="New ICD diagnosis code"
-                  className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddDiagnosis}
-                  className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Add
-                </button>
-              </div>
-
-              <div className="space-y-2">
-                {patientDraft.pre_index_diagnoses.map((diag, idx) => (
-                  <div
-                    key={`${diag.icd_code}-${idx}`}
-                    className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs"
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
+            {LAB_FIELDS.map((metric) => {
+              const isEmpty =
+                patientDraft.vitals_and_labs?.[metric.key] === null ||
+                patientDraft.vitals_and_labs?.[metric.key] === undefined ||
+                patientDraft.vitals_and_labs?.[metric.key] === '';
+              return (
+                <div key={metric.key}>
+                  <label
+                    htmlFor={`vital-${metric.key}`}
+                    className="block text-xs font-medium text-slate-700"
                   >
-                    <span className="font-mono font-semibold text-slate-900">{diag.icd_code}</span>
-                    <input
-                      type="text"
-                      value={diag.recorded_time || ''}
-                      onChange={(e) =>
-                        handleDiagnosisUpdate(idx, { recorded_time: e.target.value })
-                      }
-                      aria-label={`Diagnosis ${diag.icd_code} recorded time`}
-                      className="min-w-44 flex-1 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px]"
-                    />
-                    <label className="inline-flex items-center gap-1 text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(diag.is_billing_code)}
-                        onChange={(e) =>
-                          handleDiagnosisUpdate(idx, { is_billing_code: e.target.checked })
-                        }
-                      />
-                      Billing Code
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveDiagnosis(idx)}
-                      aria-label={`Remove diagnosis ${diag.icd_code}`}
-                      className="rounded p-1 text-rose-700 hover:bg-rose-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Active Ingredients, Dose, Route, Allergies */}
-            <div className="space-y-3">
-              <div>
-                <p className="text-xs font-medium text-slate-700">
-                  Active Concurrent Ingredients (Checked Against DDI Rules)
-                </p>
-                <div className="mt-1.5 flex flex-wrap gap-2">
-                  {SYNTHETIC_INGREDIENT_OPTIONS.map((opt) => {
-                    const checked = (patientDraft.active_ingredient_ids || []).includes(opt.id);
-                    return (
-                      <label
-                        key={opt.id}
-                        className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
-                          checked
-                            ? 'border-blue-600 bg-blue-50 font-semibold text-blue-900'
-                            : 'border-slate-200 bg-white text-slate-700'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => handleToggleActiveIngredient(opt.id)}
-                          className="sr-only"
-                        />
-                        <span>
-                          #{opt.id} {opt.name}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label htmlFor="dose-mg" className="block text-xs font-medium text-slate-700">
-                    Candidate Dose (mg)
+                    {metric.label} <span className="text-slate-400">({metric.unit})</span>
                   </label>
                   <input
-                    id="dose-mg"
+                    id={`vital-${metric.key}`}
                     type="number"
-                    min={1}
-                    value={patientDraft.candidate_dose_mg ?? ''}
-                    onChange={(e) =>
-                      updatePatientDraft({
-                        candidate_dose_mg: e.target.value === '' ? '' : Number(e.target.value),
-                      })
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                    step={metric.step}
+                    value={patientDraft.vitals_and_labs?.[metric.key] ?? ''}
+                    onChange={(e) => handleVitalChange(metric.key, e.target.value)}
+                    placeholder={metric.placeholder}
+                    className={`mt-1 w-full rounded-lg border px-3 py-1.5 text-sm ${
+                      isEmpty ? 'border-amber-300 bg-amber-50/30' : 'border-slate-300'
+                    }`}
                   />
                 </div>
-                <div>
-                  <label htmlFor="route-select" className="block text-xs font-medium text-slate-700">
-                    Candidate Route
-                  </label>
-                  <select
-                    id="route-select"
-                    value={patientDraft.candidate_route || ''}
-                    onChange={(e) =>
-                      updatePatientDraft({ candidate_route: e.target.value || null })
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  >
-                    <option value="">Unspecified (Triggers Unresolved Check)</option>
-                    <option value="PO">PO (Oral)</option>
-                    <option value="IV">IV (Intravenous)</option>
-                    <option value="SUBCUT">SUBCUT</option>
-                    <option value="IM">IM</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={newAllergy}
-                    onChange={(e) => setNewAllergy(e.target.value)}
-                    placeholder="Add allergy class (e.g. ace_inhibitor)"
-                    aria-label="New allergy class"
-                    className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddAllergy}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                  >
-                    Add Allergy
-                  </button>
-                </div>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {(patientDraft.known_allergy_classes || []).map((cls) => (
-                    <span
-                      key={cls}
-                      className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs text-rose-800"
-                    >
-                      {cls}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updatePatientDraft({
-                            known_allergy_classes: patientDraft.known_allergy_classes.filter(
-                              (c) => c !== cls
-                            ),
-                          })
-                        }
-                        aria-label={`Remove allergy ${cls}`}
-                        className="font-bold hover:text-rose-950"
-                      >
-                        &times;
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
+        </section>
 
-          {/* Historical Medications */}
-          <div className="mt-5 border-t border-slate-100 pt-4">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-slate-700">
-                Historical Medication Exposure (Graph Context)
-              </p>
+        {/* 4. Diagnosis Information */}
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+          <h3 className="text-base font-semibold text-slate-900">4. Diagnosis Information</h3>
+          <p className="text-xs text-slate-500">
+            Pre-index ICD diagnosis codes recorded strictly before the assessment reference time.
+            Billing-only codes are rejected to prevent post-discharge data leakage.
+          </p>
+
+          <div className="mt-3 space-y-3">
+            <div className="flex max-w-md gap-2">
+              <input
+                type="text"
+                value={newIcd}
+                onChange={(e) => setNewIcd(e.target.value)}
+                placeholder="Add ICD code (e.g. 5859)"
+                aria-label="New ICD diagnosis code"
+                className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+              />
               <button
                 type="button"
-                onClick={handleAddHistoricalMed}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                onClick={handleAddDiagnosis}
+                className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900"
               >
-                <Plus className="h-3.5 w-3.5" /> Add Historical Med
+                <Plus className="h-3.5 w-3.5" /> Add
               </button>
             </div>
 
-            <div className="mt-2 space-y-2">
-              {patientDraft.historical_medications.map((med, idx) => (
+            <div className="space-y-2">
+              {patientDraft.pre_index_diagnoses.map((diag, idx) => (
                 <div
-                  key={idx}
-                  className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs sm:grid-cols-4"
+                  key={`${diag.icd_code}-${idx}`}
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs"
                 >
-                  <select
-                    value={med.ingredient_id || ''}
-                    onChange={(e) => {
-                      const id = Number(e.target.value);
-                      const found = SYNTHETIC_INGREDIENT_OPTIONS.find((o) => o.id === id);
-                      handleHistoricalMedUpdate(idx, {
-                        ingredient_id: id,
-                        drug_name: found?.name || med.drug_name,
-                      });
-                    }}
-                    aria-label={`Historical medication ${idx + 1} ingredient`}
-                    className="rounded border border-slate-300 bg-white px-2 py-1"
-                  >
-                    {SYNTHETIC_INGREDIENT_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        #{opt.id} {opt.name}
-                      </option>
-                    ))}
-                  </select>
-
+                  <span className="font-mono font-semibold text-slate-900">{diag.icd_code}</span>
                   <input
                     type="text"
-                    value={med.starttime || ''}
+                    value={diag.recorded_time || ''}
                     onChange={(e) =>
-                      handleHistoricalMedUpdate(idx, { starttime: e.target.value })
+                      handleDiagnosisUpdate(idx, { recorded_time: e.target.value })
                     }
-                    aria-label={`Historical medication ${idx + 1} starttime`}
-                    className="rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px]"
+                    aria-label={`Diagnosis ${diag.icd_code} recorded time`}
+                    className="min-w-44 flex-1 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px]"
                   />
-
-                  <input
-                    type="text"
-                    value={med.route || 'PO'}
-                    onChange={(e) => handleHistoricalMedUpdate(idx, { route: e.target.value })}
-                    aria-label={`Historical medication ${idx + 1} route`}
-                    className="rounded border border-slate-300 bg-white px-2 py-1"
-                  />
-
-                  <div className="flex items-center justify-end">
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveHistoricalMed(idx)}
-                      className="inline-flex items-center gap-1 rounded px-2 py-1 text-rose-700 hover:bg-rose-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" /> Remove
-                    </button>
-                  </div>
+                  <label className="inline-flex items-center gap-1 text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(diag.is_billing_code)}
+                      onChange={(e) =>
+                        handleDiagnosisUpdate(idx, { is_billing_code: e.target.checked })
+                      }
+                    />
+                    Billing Code
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveDiagnosis(idx)}
+                    aria-label={`Remove diagnosis ${diag.icd_code}`}
+                    className="rounded p-1 text-rose-700 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               ))}
             </div>
           </div>
         </section>
 
-        {/* Clinical Notes */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+        {/* 5. Current Medications */}
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
           <h3 className="text-base font-semibold text-slate-900">
-            4. Pre-Index Clinical Note (Bio_ClinicalBERT Input)
+            5. Current Medications &amp; Safety Context
           </h3>
           <p className="text-xs text-slate-500">
-            Notes are held strictly in memory for inference only and are never echoed back in API
-            responses or saved in browser storage.
+            Active concurrent agents, candidate dosing parameters, and allergies screened against
+            deterministic interaction and contraindication rules.
+          </p>
+
+          <div className="mt-3 space-y-4">
+            <div>
+              <p className="text-xs font-medium text-slate-700">Active Concurrent Ingredients</p>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                {SYNTHETIC_INGREDIENT_OPTIONS.map((opt) => {
+                  const checked = (patientDraft.active_ingredient_ids || []).includes(opt.id);
+                  return (
+                    <label
+                      key={opt.id}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
+                        checked
+                          ? 'border-blue-600 bg-blue-50 font-semibold text-blue-900'
+                          : 'border-slate-200 bg-white text-slate-700'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => handleToggleActiveIngredient(opt.id)}
+                        className="sr-only"
+                      />
+                      <span>
+                        #{opt.id} {opt.name}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid max-w-xl grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="dose-mg" className="block text-xs font-medium text-slate-700">
+                  Candidate Dose (mg)
+                </label>
+                <input
+                  id="dose-mg"
+                  type="number"
+                  min={1}
+                  value={patientDraft.candidate_dose_mg ?? ''}
+                  onChange={(e) =>
+                    updatePatientDraft({
+                      candidate_dose_mg: e.target.value === '' ? '' : Number(e.target.value),
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="route-select" className="block text-xs font-medium text-slate-700">
+                  Candidate Route
+                </label>
+                <select
+                  id="route-select"
+                  value={patientDraft.candidate_route || ''}
+                  onChange={(e) =>
+                    updatePatientDraft({ candidate_route: e.target.value || null })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+                >
+                  <option value="">Unspecified (Triggers Unresolved Check)</option>
+                  <option value="PO">PO (Oral)</option>
+                  <option value="IV">IV (Intravenous)</option>
+                  <option value="SUBCUT">SUBCUT</option>
+                  <option value="IM">IM</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="max-w-xl">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newAllergy}
+                  onChange={(e) => setNewAllergy(e.target.value)}
+                  placeholder="Add allergy class (e.g. ace_inhibitor)"
+                  aria-label="New allergy class"
+                  className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddAllergy}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Add Allergy
+                </button>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {(patientDraft.known_allergy_classes || []).map((cls) => (
+                  <span
+                    key={cls}
+                    className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs text-rose-800"
+                  >
+                    {cls}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updatePatientDraft({
+                          known_allergy_classes: patientDraft.known_allergy_classes.filter(
+                            (c) => c !== cls
+                          ),
+                        })
+                      }
+                      aria-label={`Remove allergy ${cls}`}
+                      className="font-bold hover:text-rose-950"
+                    >
+                      &times;
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. Medication History */}
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-semibold text-slate-900">6. Medication History</h3>
+              <p className="text-xs text-slate-500">
+                Historical medication exposures encoded in the inductive GraphSAGE patient
+                neighborhood.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleAddHistoricalMed}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <Plus className="h-3.5 w-3.5" /> Add Historical Med
+            </button>
+          </div>
+
+          <div className="mt-3 space-y-2">
+            {patientDraft.historical_medications.map((med, idx) => (
+              <div
+                key={idx}
+                className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs sm:grid-cols-4"
+              >
+                <select
+                  value={med.ingredient_id || ''}
+                  onChange={(e) => {
+                    const id = Number(e.target.value);
+                    const found = SYNTHETIC_INGREDIENT_OPTIONS.find((o) => o.id === id);
+                    handleHistoricalMedUpdate(idx, {
+                      ingredient_id: id,
+                      drug_name: found?.name || med.drug_name,
+                    });
+                  }}
+                  aria-label={`Historical medication ${idx + 1} ingredient`}
+                  className="rounded border border-slate-300 bg-white px-2 py-1"
+                >
+                  {SYNTHETIC_INGREDIENT_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      #{opt.id} {opt.name}
+                    </option>
+                  ))}
+                </select>
+
+                <input
+                  type="text"
+                  value={med.starttime || ''}
+                  onChange={(e) => handleHistoricalMedUpdate(idx, { starttime: e.target.value })}
+                  aria-label={`Historical medication ${idx + 1} starttime`}
+                  className="rounded border border-slate-300 bg-white px-2 py-1 font-mono text-[11px]"
+                />
+
+                <input
+                  type="text"
+                  value={med.route || 'PO'}
+                  onChange={(e) => handleHistoricalMedUpdate(idx, { route: e.target.value })}
+                  aria-label={`Historical medication ${idx + 1} route`}
+                  className="rounded border border-slate-300 bg-white px-2 py-1"
+                />
+
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveHistoricalMed(idx)}
+                    className="inline-flex items-center gap-1 rounded px-2 py-1 text-rose-700 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Remove
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* 7. Clinical Notes */}
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+          <h3 className="text-base font-semibold text-slate-900">7. Clinical Notes</h3>
+          <p className="text-xs text-slate-500">
+            Optional pre-assessment progress note kept strictly in memory for Bio_ClinicalBERT
+            evaluation and never stored in logs or history.
           </p>
 
           <div className="mt-3 space-y-3">
@@ -658,31 +777,94 @@ export function PatientAssessmentPage() {
           </div>
         </section>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-          <button
-            type="submit"
-            disabled={validating}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-60"
-          >
-            <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
-            {validating ? 'Validating Clinical Inputs...' : 'Validate Clinical Inputs'}
-          </button>
-
-          <div className="flex flex-wrap gap-2">
-            <Link
-              to="/risk"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+        {/* 8. Assessment Review */}
+        <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-base font-semibold text-slate-900">8. Assessment Review</h3>
+              <p className="text-xs text-slate-500">
+                Verify missing measurements, temporal checks, and medications before launching
+                Unified Decision Support.
+              </p>
+            </div>
+            <StatusBadge
+              status={
+                validationResult?.valid && validationResult?.leakage_checks_passed
+                  ? 'eligible'
+                  : 'neutral'
+              }
             >
-              Proceed to Risk Prediction <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-            <Link
-              to="/decision-support"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-teal-700"
-            >
-              Run Unified CDSS <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+              {validationResult?.valid
+                ? 'Backend Validation Complete'
+                : `${missingVitalsLabs.length} Blank Field(s)`}
+            </StatusBadge>
           </div>
-        </div>
+
+          <div className="grid gap-3 rounded-xl bg-[#f6f8fc] p-3.5 text-xs text-slate-700 sm:grid-cols-3">
+            <p>
+              <strong>Age / Diagnoses:</strong> {patientDraft.age_at_admission || 'Missing'} yrs &bull;{' '}
+              {patientDraft.pre_index_diagnoses.length} code(s)
+            </p>
+            <p>
+              <strong>Missing Vitals/Labs:</strong>{' '}
+              {missingVitalsLabs.length === 0
+                ? 'None'
+                : missingVitalsLabs.map((m) => m.label).join(', ')}
+            </p>
+            <p>
+              <strong>Active Meds / Note:</strong>{' '}
+              {(patientDraft.active_ingredient_ids || []).length} ingredient(s) &bull;{' '}
+              {patientDraft.clinical_note_text?.trim() ? 'Note supplied' : 'No note'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="submit"
+              disabled={validating}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#4f46e5] px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-60"
+            >
+              <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
+              {validating ? 'Validating Clinical Inputs...' : 'Validate Clinical Inputs'}
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/risk')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                Proceed to Risk Prediction <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+
+              {!confirmProceed ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmProceed(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-teal-700"
+                >
+                  Review &amp; Run Unified CDSS <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigate('/decision-support')}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-teal-800"
+                >
+                  Confirm &amp; Open Unified CDSS <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {confirmProceed && (
+            <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3 text-xs text-teal-950">
+              <strong>Ready for Unified Decision Support:</strong> Review the summary above and
+              click <em>Confirm &amp; Open Unified CDSS</em> to proceed. Synthetic inputs are used for
+              research demonstration only.
+            </div>
+          )}
+        </section>
       </form>
 
       {validationResult && (
@@ -698,31 +880,33 @@ export function PatientAssessmentPage() {
                 <ShieldAlert className="h-5 w-5 text-rose-700" />
               )}
               <h3 className="text-base font-semibold text-slate-900">
-                Backend Clinical Validation Summary
+                Clinical Input Validation Summary
               </h3>
             </div>
             <div className="flex gap-2">
               <StatusBadge status={validationResult.valid ? 'eligible' : 'flagged'}>
-                {validationResult.valid ? 'Schema Valid' : 'Invalid'}
+                {validationResult.valid ? 'Inputs Valid' : 'Invalid Inputs'}
               </StatusBadge>
               <StatusBadge
                 status={validationResult.leakage_checks_passed ? 'eligible' : 'flagged'}
               >
                 {validationResult.leakage_checks_passed
-                  ? 'Temporal Leakage Checks Passed'
-                  : 'Leakage Check Failed'}
+                  ? 'Time-Window Checks Passed'
+                  : 'Time-Window Violation'}
               </StatusBadge>
             </div>
           </div>
 
           <MissingInfoAlert warnings={validationResult.missing_clinical_fields || []} />
 
-          <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-700">
-            <p className="font-semibold text-slate-900">Normalized Feature Summary</p>
-            <pre className="mt-1 overflow-x-auto font-mono text-[11px]">
+          <details className="rounded-xl border border-slate-200 bg-[#f6f8fc] p-3 text-xs text-slate-700">
+            <summary className="cursor-pointer font-semibold text-slate-900">
+              View Normalized Input Details
+            </summary>
+            <pre className="mt-2 overflow-x-auto font-mono text-[11px]">
               {JSON.stringify(validationResult.normalized_feature_summary, null, 2)}
             </pre>
-          </div>
+          </details>
         </section>
       )}
     </div>

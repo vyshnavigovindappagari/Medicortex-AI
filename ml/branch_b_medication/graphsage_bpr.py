@@ -495,6 +495,58 @@ def predict_for_unseen_patient(
     return ranked
 
 
+def extract_candidate_graph_drivers(
+    *,
+    diagnoses_icd: list[str],
+    historical_ingredient_ids: list[int],
+    diagnosis_vocab: Mapping[str, int],
+    medication_vocab: Mapping[int, int],
+    medication_catalog: list[dict[str, Any]],
+    diag_med_edge_index: Any,
+    target_ingredient_id: int,
+) -> dict[str, Any]:
+    """Inspect real subgraph connections linking a patient's diagnoses/meds to a candidate."""
+    normalized_diags = [d.strip().upper() for d in diagnoses_icd if d and d.strip()]
+    matched_diagnoses = [d for d in normalized_diags if d in diagnosis_vocab]
+    unmapped_diagnoses = [d for d in normalized_diags if d not in diagnosis_vocab]
+
+    idx_to_diag = {idx: code for code, idx in diagnosis_vocab.items()}
+    ing_id_to_name = {
+        int(item["ingredient_id"]): str(item["ingredient_name"])
+        for item in medication_catalog
+    }
+
+    matched_hist_meds = [
+        {"ingredient_id": int(ing_id), "ingredient_name": ing_id_to_name.get(int(ing_id), f"ingredient_{ing_id}")}
+        for ing_id in historical_ingredient_ids
+        if int(ing_id) in medication_vocab
+    ]
+
+    matched_diag_med_links: list[dict[str, Any]] = []
+    target_med_idx = medication_vocab.get(int(target_ingredient_id))
+    if target_med_idx is not None and diag_med_edge_index is not None and matched_diagnoses:
+        patient_diag_indices = {int(diagnosis_vocab[d]) for d in matched_diagnoses}
+        if hasattr(diag_med_edge_index, "shape") and int(diag_med_edge_index.shape[1]) > 0:
+            src_list = diag_med_edge_index[0].tolist()
+            dst_list = diag_med_edge_index[1].tolist()
+            seen_codes: set[str] = set()
+            for u_idx, v_idx in zip(src_list, dst_list):
+                if int(v_idx) == int(target_med_idx) and int(u_idx) in patient_diag_indices:
+                    code = idx_to_diag.get(int(u_idx), str(u_idx))
+                    if code not in seen_codes:
+                        seen_codes.add(code)
+                        matched_diag_med_links.append(
+                            {"icd_code": code, "target_ingredient_id": int(target_ingredient_id)}
+                        )
+
+    return {
+        "matched_diagnoses": matched_diagnoses,
+        "unmapped_diagnoses": unmapped_diagnoses,
+        "matched_historical_medications": matched_hist_meds,
+        "matched_diag_med_links": matched_diag_med_links,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Train Branch B GraphSAGE + BPR medication ranker.")
     parser.add_argument("--task", default="readmission_30d", choices=["readmission_30d", "mortality"])

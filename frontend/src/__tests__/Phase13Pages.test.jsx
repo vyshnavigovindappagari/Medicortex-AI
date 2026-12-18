@@ -70,8 +70,8 @@ describe('Phase 13 Pages: Patients, Knowledge RAG, History, Models & Profile', (
     });
 
     renderAt(['/patients']);
-    expect(await screen.findByText(/EHR Patients Directory/i)).toBeInTheDocument();
-    expect(await screen.findByText(/Production DB remains clean/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Patient Directory/i)).toBeInTheDocument();
+    expect(await screen.findByText(/zero preloaded patient records/i)).toBeInTheDocument();
   });
 
   it('renders Knowledge RAG Assistant and executes grounded citation query', async () => {
@@ -127,9 +127,10 @@ describe('Phase 13 Pages: Patients, Knowledge RAG, History, Models & Profile', (
     });
 
     renderAt(['/rag']);
-    expect(await screen.findByText(/Approved Knowledge Sources/i)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Search Grounded Knowledge/i }));
+    expect(await screen.findByText(/Available Knowledge Sources/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Search Knowledge/i }));
     expect(await screen.findByText(/Grounded findings/i)).toBeInTheDocument();
+    expect(screen.getByText(/Temporal Safety & Data Separation Guide — Patient Split Isolation/i)).toBeInTheDocument();
     expect(screen.getByText(/leakage_controls::c001/i)).toBeInTheDocument();
   });
 
@@ -208,11 +209,13 @@ describe('Phase 13 Pages: Patients, Knowledge RAG, History, Models & Profile', (
     hist.unmount();
 
     const mods = renderAt(['/models']);
-    expect(await screen.findByText(/Model Provenance, Feature Schemas/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Model Information & Technical Provenance/i)).toBeInTheDocument();
     expect(await screen.findByText(/11 normalized medication nodes/i)).toBeInTheDocument();
     mods.unmount();
 
     renderAt(['/profile']);
-    expect(await screen.findByText(/User Profile & Security Context/i)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { level: 2, name: /My Profile/i })
+    ).toBeInTheDocument();
   });
 });

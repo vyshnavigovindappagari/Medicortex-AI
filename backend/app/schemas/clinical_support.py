@@ -147,11 +147,13 @@ class EndpointRiskOutput(BaseModel):
     confidence_level: str = "experimental_small_cohort"
     uncertainty_note: str = ""
     model_limitations: list[str] = Field(default_factory=list)
+    late_fusion_explanation: dict[str, Any] | None = None
 
 
 class RiskPredictionResponse(BaseModel):
     """Response from /api/v1/risk endpoints."""
 
+    assessment_id: str | None = None
     generated_at_utc: datetime
     predictions: dict[str, EndpointRiskOutput]
     is_synthetic: bool
@@ -187,6 +189,7 @@ class ScreenedCandidateResult(BaseModel):
     model_score: float | None
     ddi_status: Literal["flagged", "unresolved", "not_found"]
     contraindication_status: Literal["flagged", "unresolved", "not_found"]
+    allergy_status: Literal["flagged", "unresolved", "not_found"] = "not_found"
     severity: str | None
     rule_identifiers: list[str]
     interacting_ingredients: list[str]
@@ -198,12 +201,25 @@ class ScreenedCandidateResult(BaseModel):
     ]
     is_eligible: bool
     rule_source: str
+    rule_source_versions: list[str] = Field(default_factory=list)
     is_synthetic_rules: bool
+    ddi_details: list[dict[str, Any]] = Field(default_factory=list)
+    contraindication_details: list[dict[str, Any]] = Field(default_factory=list)
+    allergy_details: list[dict[str, Any]] = Field(default_factory=list)
+    patient_specific_safety_factors: list[str] = Field(default_factory=list)
+    ranking_evidence_available: bool = False
+    explanation_status: str | None = None
+    ranking_explanation: str | None = None
+    recommendation_reasons: list[str] = Field(default_factory=list)
+    supporting_graph_relationships: list[dict[str, str]] = Field(default_factory=list)
+    safety_explanation_summary: str | None = None
+    clinician_review_status: str | None = None
 
 
 class MedicationRecommendationResponse(BaseModel):
     """Separated eligible, flagged, and unresolved medication candidates for clinician review."""
 
+    assessment_id: str | None = None
     output_label: Literal["Medication Candidates (For Clinician Review)"]
     generated_at_utc: datetime
     inductive_retraining_required: bool
@@ -216,6 +232,7 @@ class MedicationRecommendationResponse(BaseModel):
     is_synthetic_rules: bool
     missing_information_warnings: list[str]
     clinical_notice: str
+    clinician_review_summary: dict[str, Any] = Field(default_factory=dict)
 
 
 class SafetyScreenResponse(BaseModel):
@@ -229,6 +246,7 @@ class SafetyScreenResponse(BaseModel):
     flagged_candidates: list[ScreenedCandidateResult]
     unresolved_candidates: list[ScreenedCandidateResult]
     clinical_notice: str
+    clinician_review_summary: dict[str, Any] = Field(default_factory=dict)
 
 
 class ShapExplainRequest(BaseModel):
@@ -281,6 +299,7 @@ class UnifiedExplainRequest(BaseModel):
 class UnifiedCdssResponse(BaseModel):
     """Unified Clinical Decision Support response combining Risk, Meds, Safety, and XAI."""
 
+    assessment_id: str | None = None
     output_label: Literal["Medication Candidates (For Clinician Review)"]
     generated_at_utc: datetime
     decision_support_disclaimer: str
@@ -291,6 +310,7 @@ class UnifiedCdssResponse(BaseModel):
     risk_prediction_explanations: dict[str, Any]
     medication_ranking_explanations: dict[str, Any]
     missing_information_warnings: list[str]
+    unified_narrative_summary: dict[str, Any] = Field(default_factory=dict)
 
 
 class ModelStatusResponse(BaseModel):
@@ -301,3 +321,83 @@ class ModelStatusResponse(BaseModel):
     is_synthetic: bool
     branch_a: dict[str, Any]
     branch_b: dict[str, Any]
+
+
+RiskReviewStatus = Literal[
+    "Pending Review",
+    "Reviewed",
+    "Requires Further Assessment",
+]
+
+MedicationCandidateDecision = Literal[
+    "Pending",
+    "Accepted for Further Consideration",
+    "Rejected",
+    "Requires Further Investigation",
+]
+
+
+class MedicationCandidateReviewItem(BaseModel):
+    """Clinician review decision and rationale for a single medication candidate."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    candidate_ingredient_id: int | None = None
+    candidate_ingredient_name: str = Field(min_length=1, max_length=255)
+    candidate_rank: int | None = Field(default=None, ge=1)
+    decision: MedicationCandidateDecision = "Pending"
+    reason_comment: str = Field(default="", max_length=2000)
+
+
+class ClinicianReviewCreate(BaseModel):
+    """Payload to save a new clinician review tied to a patient and assessment."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    patient_identifier: str = Field(min_length=1, max_length=128)
+    subject_id: int | None = Field(default=None, ge=1)
+    assessment_identifier: str = Field(min_length=1, max_length=128)
+    risk_review_status: RiskReviewStatus = "Pending Review"
+    medication_reviews: list[MedicationCandidateReviewItem] = Field(default_factory=list)
+    clinical_review_notes: str = Field(default="", max_length=8000)
+    review_status: str = Field(default="Pending Review", min_length=1, max_length=64)
+    is_synthetic_context: bool = True
+
+
+class ClinicianReviewUpdate(BaseModel):
+    """Payload to update an existing persisted clinician review."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    risk_review_status: RiskReviewStatus | None = None
+    medication_reviews: list[MedicationCandidateReviewItem] | None = None
+    clinical_review_notes: str | None = Field(default=None, max_length=8000)
+    review_status: str | None = Field(default=None, min_length=1, max_length=64)
+
+
+class ClinicianReviewRead(BaseModel):
+    """Persisted clinician review audit record."""
+
+    review_id: int
+    patient_identifier: str
+    subject_id: int | None = None
+    assessment_identifier: str
+    clinician_user_id: int
+    clinician_username: str
+    clinician_full_name: str
+    clinician_role: str
+    risk_review_status: RiskReviewStatus
+    medication_reviews: list[MedicationCandidateReviewItem]
+    clinical_review_notes: str
+    review_status: str
+    is_synthetic_context: bool
+    non_prescribing_notice: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ClinicianReviewListResponse(BaseModel):
+    """List response for persisted clinician reviews."""
+
+    items: list[ClinicianReviewRead]
+    total: int

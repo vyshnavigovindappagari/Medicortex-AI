@@ -15,6 +15,14 @@ from ..schemas.prediction_history import PredictionHistoryListResponse, Predicti
 _HISTORY_LOCK = Lock()
 
 
+def _ensure_utc(dt: datetime | None) -> datetime | None:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 def _resolve_history_path() -> Path:
     raw = Path(settings.PREDICTION_HISTORY_PATH)
     return raw if raw.is_absolute() else (PROJECT_ROOT / raw).resolve()
@@ -38,15 +46,25 @@ def append_prediction_history(
     user_role: str | None = None,
     eligible_candidate_count: int | None = None,
     flagged_candidate_count: int | None = None,
+    unresolved_candidate_count: int | None = None,
+    assessment_group_id: str | None = None,
+    prediction_created_at_utc: datetime | None = None,
+    assessment_index_time_utc: datetime | None = None,
+    endpoints_summary: dict[str, float] | None = None,
 ) -> PredictionHistoryRecord:
     """Append a strictly anonymized prediction summary (no PHI, no clinical note text)."""
+    now_utc = datetime.now(timezone.utc)
     record = PredictionHistoryRecord(
         record_id=uuid.uuid4().hex[:16],
-        recorded_at_utc=datetime.now(timezone.utc),
+        assessment_group_id=assessment_group_id,
+        recorded_at_utc=now_utc,
+        prediction_created_at_utc=_ensure_utc(prediction_created_at_utc) or now_utc,
+        assessment_index_time_utc=_ensure_utc(assessment_index_time_utc),
         user_id=user_id,
         user_role=user_role,
         request_type=request_type,
         endpoint=endpoint,
+        endpoints_summary=endpoints_summary,
         p_gbm=p_gbm,
         p_text=p_text,
         late_fusion_raw_prob=late_fusion_raw_prob,
@@ -58,6 +76,7 @@ def append_prediction_history(
         missing_warnings_count=int(missing_warnings_count),
         eligible_candidate_count=eligible_candidate_count,
         flagged_candidate_count=flagged_candidate_count,
+        unresolved_candidate_count=unresolved_candidate_count,
         clinical_notice=clinical_notice,
     )
     path = _resolve_history_path()
@@ -74,18 +93,25 @@ def _load_all_records() -> list[PredictionHistoryRecord]:
     path = _resolve_history_path()
     if not path.is_file():
         return []
-    records: list[PredictionHistoryRecord] = []
+    indexed_records: list[tuple[int, PredictionHistoryRecord]] = []
     with _HISTORY_LOCK:
-        for raw_line in path.read_text(encoding="utf-8").splitlines():
+        for idx, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines()):
             stripped = raw_line.strip()
             if not stripped:
                 continue
             try:
-                records.append(PredictionHistoryRecord.model_validate(json.loads(stripped)))
+                rec = PredictionHistoryRecord.model_validate(json.loads(stripped))
+                indexed_records.append((idx, rec))
             except Exception:
                 continue
-    records.reverse()  # Newest first
-    return records
+    indexed_records.sort(
+        key=lambda pair: (
+            (_ensure_utc(pair[1].recorded_at_utc) or datetime.min.replace(tzinfo=timezone.utc)).timestamp(),
+            pair[0],
+        ),
+        reverse=True,
+    )
+    return [pair[1] for pair in indexed_records]
 
 
 def list_prediction_history(

@@ -2,8 +2,15 @@ import { apiClient } from './client';
 
 export const healthService = {
   async checkHealth() {
-    const { data } = await apiClient.get('/api/v1/health');
-    return data;
+    try {
+      const { data } = await apiClient.get('/api/v1/health');
+      return data;
+    } catch (err) {
+      if (err?.response?.status === 503 && err?.response?.data?.database) {
+        return err.response.data;
+      }
+      throw err;
+    }
   },
 };
 
@@ -52,11 +59,21 @@ export const ehrSummaryService = {
       contraindications: contraindications.data,
     };
   },
+
+  async getSafetyStatus() {
+    const { data } = await apiClient.get('/api/v1/safety/status');
+    return data;
+  },
 };
 
 export const usersService = {
-  async listUsers({ limit = 50, offset = 0 } = {}) {
-    const { data } = await apiClient.get('/api/v1/users', { params: { limit, offset } });
+  async listUsers({ limit = 50, offset = 0, role = null, is_active = null } = {}) {
+    const params = { limit, offset };
+    if (role) params.role = role;
+    if (is_active !== null && is_active !== undefined && is_active !== '') {
+      params.is_active = is_active;
+    }
+    const { data } = await apiClient.get('/api/v1/users', { params });
     return data;
   },
 
@@ -204,6 +221,33 @@ export const decisionSupportService = {
     });
     return data;
   },
+
+  async listReviews({ patient_identifier = null, assessment_identifier = null } = {}) {
+    const params = {};
+    if (patient_identifier) params.patient_identifier = patient_identifier;
+    if (assessment_identifier) params.assessment_identifier = assessment_identifier;
+    const { data } = await apiClient.get('/api/v1/decision-support/reviews', { params });
+    return data;
+  },
+
+  async getReviewByAssessment(assessmentIdentifier, patientIdentifier = null) {
+    const params = patientIdentifier ? { patient_identifier: patientIdentifier } : {};
+    const { data } = await apiClient.get(
+      `/api/v1/decision-support/reviews/by-assessment/${encodeURIComponent(assessmentIdentifier)}`,
+      { params }
+    );
+    return data;
+  },
+
+  async createReview(payload) {
+    const { data } = await apiClient.post('/api/v1/decision-support/reviews', payload);
+    return data;
+  },
+
+  async updateReview(reviewId, payload) {
+    const { data } = await apiClient.patch(`/api/v1/decision-support/reviews/${reviewId}`, payload);
+    return data;
+  },
 };
 
 export const patientsCrudService = {
@@ -214,6 +258,14 @@ export const patientsCrudService = {
 
   async getPatient(subjectId) {
     const { data } = await apiClient.get(`/api/v1/patients/${subjectId}`);
+    return data;
+  },
+
+  async getClinicalContext(subjectId, hadmId = null) {
+    const params = hadmId ? { hadm_id: hadmId } : undefined;
+    const { data } = await apiClient.get(`/api/v1/patients/${subjectId}/clinical-context`, {
+      params,
+    });
     return data;
   },
 
@@ -255,6 +307,129 @@ export const ragService = {
     const payload = { question, top_k };
     if (category) payload.category = category;
     const { data } = await apiClient.post('/api/v1/rag/query', payload);
+    return data;
+  },
+};
+
+export const medicationIntelligenceService = {
+  async listCandidates({
+    patient_reference = 'session-patient-1',
+    candidate_category = null,
+    jurisdiction = null,
+    safety_category = null,
+  } = {}) {
+    const params = { patient_reference };
+    if (candidate_category) params.candidate_category = candidate_category;
+    if (jurisdiction) params.jurisdiction = jurisdiction;
+    if (safety_category) params.safety_category = safety_category;
+    const { data } = await apiClient.get('/api/v1/medication-intelligence/candidates', { params });
+    return data;
+  },
+
+  async evaluateForPatient({
+    patient,
+    patient_reference = 'session-patient-1',
+    candidate_category = null,
+    jurisdiction = null,
+    safety_category = null,
+  }) {
+    const params = { patient_reference };
+    if (candidate_category) params.candidate_category = candidate_category;
+    if (jurisdiction) params.jurisdiction = jurisdiction;
+    if (safety_category) params.safety_category = safety_category;
+    const { data } = await apiClient.post(
+      '/api/v1/medication-intelligence/candidates/evaluate',
+      patient,
+      { params }
+    );
+    return data;
+  },
+
+  async getCandidateDetail(candidateId, patientReference = 'session-patient-1') {
+    const { data } = await apiClient.get(
+      `/api/v1/medication-intelligence/candidates/${candidateId}`,
+      { params: { patient_reference: patientReference } }
+    );
+    return data;
+  },
+
+  async getSourcesStatus() {
+    const { data } = await apiClient.get('/api/v1/medication-intelligence/sources/status');
+    return data;
+  },
+
+  async syncSources({ fda_limit = 8, include_fda = true, include_cdsco = true } = {}) {
+    const { data } = await apiClient.post('/api/v1/medication-intelligence/sources/sync', {
+      fda_limit,
+      include_fda,
+      include_cdsco,
+    });
+    return data;
+  },
+};
+
+export const medicationReviewDecisionService = {
+  async submitDecision(candidateId, payload) {
+    const { data } = await apiClient.post(
+      `/api/v1/medication-reviews/${candidateId}/decision`,
+      payload
+    );
+    return data;
+  },
+
+  async listHistory({
+    patient_reference = null,
+    clinician_id = null,
+    decision_status = null,
+    candidate_id = null,
+    date_from = null,
+    date_to = null,
+    limit = 50,
+    offset = 0,
+  } = {}) {
+    const params = { limit, offset };
+    if (patient_reference) params.patient_reference = patient_reference;
+    if (clinician_id) params.clinician_id = clinician_id;
+    if (decision_status) params.decision_status = decision_status;
+    if (candidate_id) params.candidate_id = candidate_id;
+    if (date_from) params.date_from = date_from;
+    if (date_to) params.date_to = date_to;
+    const { data } = await apiClient.get('/api/v1/medication-reviews/history', { params });
+    return data;
+  },
+};
+
+export const patientMedicationSupportService = {
+  async createAssessment(payload) {
+    const { data } = await apiClient.post('/api/v1/patient-medication-support/assessments', payload);
+    return data;
+  },
+
+  async getAssessment(assessmentId, { patient_key, subject_id = null }) {
+    const params = { patient_key };
+    if (subject_id !== null && subject_id !== undefined) params.subject_id = subject_id;
+    const { data } = await apiClient.get(
+      `/api/v1/patient-medication-support/assessments/${assessmentId}`,
+      { params }
+    );
+    return data;
+  },
+
+  async listAssessments(patientKey, { subject_id = null, limit = 15 } = {}) {
+    const params = { limit };
+    if (subject_id !== null && subject_id !== undefined) params.subject_id = subject_id;
+    const { data } = await apiClient.get(
+      `/api/v1/patient-medication-support/patients/${encodeURIComponent(patientKey)}/assessments`,
+      { params }
+    );
+    return data;
+  },
+
+  async submitDecision(patientCandidateId, payload) {
+    const { data } = await apiClient.post(
+      `/api/v1/patient-medication-support/candidates/${patientCandidateId}/decision`,
+      payload
+    );
     return data;
   },
 };

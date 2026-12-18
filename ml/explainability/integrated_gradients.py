@@ -23,6 +23,7 @@ from .config import (
     IntegratedGradientsConfig,
     PHASE_8_VERSION,
 )
+from .narrative import build_integrated_gradients_narrative
 
 _ID_REDACTION_PATTERNS = (
     (re.compile(r"\bpatient\s+\d+\b", re.IGNORECASE), "patient [REDACTED_ID]"),
@@ -264,6 +265,13 @@ def explain_clinical_bert_endpoint(
                     "predicted_prob": 0.5,
                     "convergence_delta": None,
                     "top_attributed_tokens": [],
+                    "narrative": build_integrated_gradients_narrative(
+                        endpoint=dataset.task_name,
+                        status="no_eligible_clinical_notes",
+                        predicted_p_text=None,
+                        top_attributed_tokens=[],
+                        convergence_delta=None,
+                    ),
                 }
             )
             continue
@@ -309,6 +317,13 @@ def explain_clinical_bert_endpoint(
                 "predicted_prob": avg_prob,
                 "convergence_delta": max_delta,
                 "top_attributed_tokens": top_tokens,
+                "narrative": build_integrated_gradients_narrative(
+                    endpoint=dataset.task_name,
+                    status="attributed",
+                    predicted_p_text=avg_prob,
+                    top_attributed_tokens=top_tokens,
+                    convergence_delta=max_delta,
+                ),
             }
         )
 

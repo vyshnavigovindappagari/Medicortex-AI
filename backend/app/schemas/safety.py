@@ -104,3 +104,19 @@ class ContraindicationRuleRead(BaseModel):
     severity: SafetySeverity
     description: str
     created_at: datetime
+
+
+class SafetyRuleStatusResponse(BaseModel):
+    """Runtime safety rule availability and provenance summary."""
+
+    active_rule_source: str
+    is_synthetic_rules: bool
+    available: bool
+    db_connected: bool
+    db_ingredient_count: int | None = None
+    db_ddi_rule_count: int | None = None
+    db_contraindication_rule_count: int | None = None
+    active_ingredient_count: int
+    active_ddi_rule_count: int
+    active_contraindication_rule_count: int
+    db_error: str | None = None

@@ -282,25 +282,37 @@ class SafetyScreener:
         if candidate_ingredient_id is None:
             return {
                 "contraindication_status": "unresolved",
+                "allergy_status": "unresolved",
                 "severity": None,
                 "matched_rules": [],
+                "allergy_matched_rules": [],
+                "non_allergy_matched_rules": [],
                 "missing_information": ["Candidate medication lacks a normalized ingredient_id."],
                 "notice": None,
             }
 
         rules = self._contra_by_ing.get(int(candidate_ingredient_id), [])
         if not rules:
+            allergy_status: ScreeningStatus = (
+                "unresolved" if patient_state.known_allergy_classes is None else "not_found"
+            )
             return {
                 "contraindication_status": "not_found",
+                "allergy_status": allergy_status,
                 "severity": None,
                 "matched_rules": [],
+                "allergy_matched_rules": [],
+                "non_allergy_matched_rules": [],
                 "missing_information": [],
                 "notice": "No matching contraindication rule found in reference database; does not guarantee safety.",
             }
 
         flagged_rules: list[dict[str, Any]] = []
+        allergy_flagged_rules: list[dict[str, Any]] = []
+        non_allergy_flagged_rules: list[dict[str, Any]] = []
         severities: list[str] = []
         missing_info: list[str] = []
+        allergy_missing_info: list[str] = []
 
         for rule in rules:
             spec = rule.condition_spec
@@ -319,17 +331,17 @@ class SafetyScreener:
                             )
                         elif float(val) > float(threshold):
                             severities.append(rule.severity)
-                            flagged_rules.append(
-                                {
-                                    "rule_id": rule.contra_id,
-                                    "rule_type": rtype,
-                                    "source_version": rule.source_version,
-                                    "severity": rule.severity,
-                                    "description": rule.description,
-                                    "observed_value": float(val),
-                                    "threshold": {key: threshold},
-                                }
-                            )
+                            rec = {
+                                "rule_id": rule.contra_id,
+                                "rule_type": rtype,
+                                "source_version": rule.source_version,
+                                "severity": rule.severity,
+                                "description": rule.description,
+                                "observed_value": float(val),
+                                "threshold": {key: threshold},
+                            }
+                            flagged_rules.append(rec)
+                            non_allergy_flagged_rules.append(rec)
                     elif key.endswith("_lt"):
                         handled = True
                         metric = key[:-3]
@@ -340,17 +352,17 @@ class SafetyScreener:
                             )
                         elif float(val) < float(threshold):
                             severities.append(rule.severity)
-                            flagged_rules.append(
-                                {
-                                    "rule_id": rule.contra_id,
-                                    "rule_type": rtype,
-                                    "source_version": rule.source_version,
-                                    "severity": rule.severity,
-                                    "description": rule.description,
-                                    "observed_value": float(val),
-                                    "threshold": {key: threshold},
-                                }
-                            )
+                            rec = {
+                                "rule_id": rule.contra_id,
+                                "rule_type": rtype,
+                                "source_version": rule.source_version,
+                                "severity": rule.severity,
+                                "description": rule.description,
+                                "observed_value": float(val),
+                                "threshold": {key: threshold},
+                            }
+                            flagged_rules.append(rec)
+                            non_allergy_flagged_rules.append(rec)
                 if not handled:
                     missing_info.append(
                         f"Unsupported organ_function condition keys in rule {rule.contra_id}: {sorted(spec.keys())}."
@@ -359,25 +371,27 @@ class SafetyScreener:
             elif rtype == "allergy":
                 req_class = str(spec.get("allergy_class", "")).strip().lower()
                 if not req_class:
-                    missing_info.append(f"Rule {rule.contra_id} lacks 'allergy_class' specification.")
+                    msg = f"Rule {rule.contra_id} lacks 'allergy_class' specification."
+                    missing_info.append(msg)
+                    allergy_missing_info.append(msg)
                 elif patient_state.known_allergy_classes is None:
-                    missing_info.append(
-                        f"Patient allergy history missing (cannot verify allergy_class '{req_class}' for rule {rule.contra_id})."
-                    )
+                    msg = f"Patient allergy history missing (cannot verify allergy_class '{req_class}' for rule {rule.contra_id})."
+                    missing_info.append(msg)
+                    allergy_missing_info.append(msg)
                 else:
                     norm_allergies = {a.strip().lower() for a in patient_state.known_allergy_classes}
                     if req_class in norm_allergies:
                         severities.append(rule.severity)
-                        flagged_rules.append(
-                            {
-                                "rule_id": rule.contra_id,
-                                "rule_type": rtype,
-                                "source_version": rule.source_version,
-                                "severity": rule.severity,
-                                "description": rule.description,
-                                "matched_allergy_class": req_class,
-                            }
-                        )
+                        rec = {
+                            "rule_id": rule.contra_id,
+                            "rule_type": rtype,
+                            "source_version": rule.source_version,
+                            "severity": rule.severity,
+                            "description": rule.description,
+                            "matched_allergy_class": req_class,
+                        }
+                        flagged_rules.append(rec)
+                        allergy_flagged_rules.append(rec)
 
             elif rtype in ("indication", "contraindication"):
                 prefix = str(spec.get("avoid_icd9_prefix", "")).strip()
@@ -395,16 +409,16 @@ class SafetyScreener:
                     ]
                     if matched_codes:
                         severities.append(rule.severity)
-                        flagged_rules.append(
-                            {
-                                "rule_id": rule.contra_id,
-                                "rule_type": rtype,
-                                "source_version": rule.source_version,
-                                "severity": rule.severity,
-                                "description": rule.description,
-                                "matched_diagnoses": matched_codes,
-                            }
-                        )
+                        rec = {
+                            "rule_id": rule.contra_id,
+                            "rule_type": rtype,
+                            "source_version": rule.source_version,
+                            "severity": rule.severity,
+                            "description": rule.description,
+                            "matched_diagnoses": matched_codes,
+                        }
+                        flagged_rules.append(rec)
+                        non_allergy_flagged_rules.append(rec)
 
             elif rtype == "dosage":
                 max_mg = spec.get("max_daily_mg")
@@ -416,17 +430,17 @@ class SafetyScreener:
                     )
                 elif float(patient_state.candidate_dose_mg) > float(max_mg):
                     severities.append(rule.severity)
-                    flagged_rules.append(
-                        {
-                            "rule_id": rule.contra_id,
-                            "rule_type": rtype,
-                            "source_version": rule.source_version,
-                            "severity": rule.severity,
-                            "description": rule.description,
-                            "observed_dose_mg": float(patient_state.candidate_dose_mg),
-                            "max_daily_mg": float(max_mg),
-                        }
-                    )
+                    rec = {
+                        "rule_id": rule.contra_id,
+                        "rule_type": rtype,
+                        "source_version": rule.source_version,
+                        "severity": rule.severity,
+                        "description": rule.description,
+                        "observed_dose_mg": float(patient_state.candidate_dose_mg),
+                        "max_daily_mg": float(max_mg),
+                    }
+                    flagged_rules.append(rec)
+                    non_allergy_flagged_rules.append(rec)
 
             elif rtype == "route":
                 allowed = [str(r).strip().upper() for r in spec.get("allowed_routes", [])]
@@ -438,42 +452,58 @@ class SafetyScreener:
                     )
                 elif patient_state.candidate_route.strip().upper() not in allowed:
                     severities.append(rule.severity)
-                    flagged_rules.append(
-                        {
-                            "rule_id": rule.contra_id,
-                            "rule_type": rtype,
-                            "source_version": rule.source_version,
-                            "severity": rule.severity,
-                            "description": rule.description,
-                            "observed_route": patient_state.candidate_route.strip().upper(),
-                            "allowed_routes": allowed,
-                        }
-                    )
+                    rec = {
+                        "rule_id": rule.contra_id,
+                        "rule_type": rtype,
+                        "source_version": rule.source_version,
+                        "severity": rule.severity,
+                        "description": rule.description,
+                        "observed_route": patient_state.candidate_route.strip().upper(),
+                        "allowed_routes": allowed,
+                    }
+                    flagged_rules.append(rec)
+                    non_allergy_flagged_rules.append(rec)
             else:
                 missing_info.append(
                     f"Unsupported contraindication rule_type '{rtype}' in rule {rule.contra_id}."
                 )
 
+        if allergy_flagged_rules:
+            allergy_status: ScreeningStatus = "flagged"
+        elif allergy_missing_info or patient_state.known_allergy_classes is None:
+            allergy_status = "unresolved"
+        else:
+            allergy_status = "not_found"
+
         if flagged_rules:
             return {
                 "contraindication_status": "flagged",
+                "allergy_status": allergy_status,
                 "severity": _max_severity(severities),
                 "matched_rules": flagged_rules,
+                "allergy_matched_rules": allergy_flagged_rules,
+                "non_allergy_matched_rules": non_allergy_flagged_rules,
                 "missing_information": missing_info,
                 "notice": None,
             }
         if missing_info:
             return {
                 "contraindication_status": "unresolved",
+                "allergy_status": allergy_status,
                 "severity": None,
                 "matched_rules": [],
+                "allergy_matched_rules": [],
+                "non_allergy_matched_rules": [],
                 "missing_information": missing_info,
                 "notice": None,
             }
         return {
             "contraindication_status": "not_found",
+            "allergy_status": allergy_status,
             "severity": None,
             "matched_rules": [],
+            "allergy_matched_rules": [],
+            "non_allergy_matched_rules": [],
             "missing_information": [],
             "notice": "No matching contraindication rule triggered; does not guarantee safety.",
         }
@@ -550,6 +580,46 @@ class SafetyScreener:
             else None
         )
 
+        ddi_details = list(ddi_res.get("matched_rules", []))
+        contra_details = list(contra_res.get("non_allergy_matched_rules", []))
+        allergy_details = list(contra_res.get("allergy_matched_rules", []))
+        rule_source_versions = sorted(
+            {
+                str(r["source_version"])
+                for r in (*ddi_details, *contra_details, *allergy_details)
+                if r.get("source_version")
+            }
+        )
+        if not rule_source_versions:
+            rule_source_versions = [
+                "SYNTHETIC_TEST_FIXTURE_V1" if self.is_synthetic_rules else "postgresql_safety_schema"
+            ]
+
+        patient_factors: list[str] = []
+        if patient_state.active_ingredient_ids is None:
+            patient_factors.append("Active medications: unavailable")
+        else:
+            patient_factors.append(
+                f"Active medications checked: {len(patient_state.active_ingredient_ids)} ingredient(s)"
+            )
+        if patient_state.known_allergy_classes is None:
+            patient_factors.append("Allergy history: unavailable")
+        elif len(patient_state.known_allergy_classes) == 0:
+            patient_factors.append("Recorded allergies: none reported")
+        else:
+            patient_factors.append(
+                f"Recorded allergies: {', '.join(patient_state.known_allergy_classes)}"
+            )
+        if patient_state.diagnoses_icd:
+            patient_factors.append(f"Pre-index diagnoses checked: {', '.join(patient_state.diagnoses_icd)}")
+        lab_parts = [f"{k}={v}" for k, v in sorted(patient_state.labs.items()) if v is not None]
+        if lab_parts:
+            patient_factors.append(f"Evaluated labs/vitals: {', '.join(lab_parts)}")
+        if patient_state.candidate_dose_mg is not None:
+            patient_factors.append(f"Proposed daily dose: {patient_state.candidate_dose_mg:g} mg")
+        if patient_state.candidate_route:
+            patient_factors.append(f"Proposed route: {patient_state.candidate_route}")
+
         return {
             "candidate_ingredient_id": int(candidate_ingredient_id) if candidate_ingredient_id is not None else None,
             "candidate_ingredient_name": ing_name,
@@ -557,6 +627,7 @@ class SafetyScreener:
             "model_score": float(model_score),
             "ddi_status": ddi_res["ddi_status"],
             "contraindication_status": contra_res["contraindication_status"],
+            "allergy_status": contra_res.get("allergy_status", "not_found"),
             "severity": overall_severity,
             "rule_identifiers": rule_ids,
             "interacting_ingredients": ddi_res.get("interacting_ingredients", []),
@@ -566,5 +637,10 @@ class SafetyScreener:
             "final_eligibility_decision": decision,
             "is_eligible": eligible,
             "rule_source": self.rule_source,
+            "rule_source_versions": rule_source_versions,
             "is_synthetic_rules": self.is_synthetic_rules,
+            "ddi_details": ddi_details,
+            "contraindication_details": contra_details,
+            "allergy_details": allergy_details,
+            "patient_specific_safety_factors": patient_factors,
         }

@@ -5,10 +5,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+import uuid
 
 import numpy as np
 import pandas as pd
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 import torch
 
@@ -19,16 +21,28 @@ from ml.branch_b_medication.config import (
     CONTRAINDICATIONS_SAMPLE_PATH,
     DRUGBANK_SAMPLE_PATH,
 )
-from ml.branch_b_medication.graphsage_bpr import predict_for_unseen_patient
+from ml.branch_b_medication.graphsage_bpr import (
+    extract_candidate_graph_drivers,
+    predict_for_unseen_patient,
+)
 from ml.branch_b_medication.safety_screener import PatientClinicalState, SafetyScreener
 from ml.data_pipeline.text_preprocessor import clean_clinical_note
 from ml.explainability.config import GnnExplainerConfig
 from ml.explainability.gnn_explainer import explain_candidate_for_patient
 from ml.explainability.integrated_gradients import compute_chunk_integrated_gradients
+from ml.explainability.narrative import (
+    build_candidate_recommendation_and_safety_details,
+    build_clinician_review_summary,
+    build_gnn_narrative,
+    build_integrated_gradients_narrative,
+    build_late_fusion_explanation,
+    build_shap_narrative,
+    build_unified_xai_narrative,
+)
 from ml.explainability.shap_explainer import _extract_positive_class_shap
 
 from ..core.config import PROJECT_ROOT, settings
-from ..models.safety import ContraindicationRule, DdiRule
+from ..models.safety import ContraindicationRule, DdiRule, DrugIngredient
 from ..schemas.clinical_support import (
     EndpointRiskOutput,
     MedicationRecommendationResponse,
@@ -253,6 +267,8 @@ def predict_risk_endpoints(
     record_history: bool = True,
 ) -> RiskPredictionResponse:
     """Run Branch A LightGBM, Bio_ClinicalBERT, Late-Fusion MLP, and Calibration."""
+    generated_at = datetime.now(timezone.utc)
+    group_id = uuid.uuid4().hex[:12]
     endpoints: tuple[TaskEndpoint, ...] = (
         ("mortality", "readmission_30d") if task == "both" else (task,)
     )
@@ -294,13 +310,25 @@ def predict_risk_endpoints(
             )
         )
 
+        cal_method = str(bundle.cal_meta.get("method", "platt"))
+        late_fusion_expl = build_late_fusion_explanation(
+            endpoint=ep,
+            p_gbm=p_gbm,
+            p_text=p_text,
+            late_fusion_raw_prob=raw_prob,
+            calibrated_probability=p_hat,
+            calibration_method=cal_method,
+            calibration_status=cal_status,
+            missing_note_fallback_used=missing_note_used,
+        )
+
         ep_out = EndpointRiskOutput(
             endpoint=ep,
             p_gbm=p_gbm,
             p_text=p_text,
             late_fusion_raw_prob=raw_prob,
             calibrated_probability=p_hat,
-            calibration_method=str(bundle.cal_meta.get("method", "platt")),
+            calibration_method=cal_method,
             calibration_status=cal_status,
             missing_note_fallback_used=missing_note_used,
             missing_information_warnings=missing_warnings,
@@ -312,6 +340,7 @@ def predict_risk_endpoints(
             confidence_level=conf_level,
             uncertainty_note=uncertainty_note,
             model_limitations=list(_MODEL_LIMITATIONS),
+            late_fusion_explanation=late_fusion_expl,
         )
         results[ep] = ep_out
         if record_history:
@@ -330,14 +359,74 @@ def predict_risk_endpoints(
                 clinical_notice=NON_CLINICAL_NOTICE,
                 user_id=user_id,
                 user_role=user_role,
+                assessment_group_id=group_id,
+                prediction_created_at_utc=generated_at,
+                assessment_index_time_utc=patient.prediction_index_time,
             )
 
     return RiskPredictionResponse(
-        generated_at_utc=datetime.now(timezone.utc),
+        assessment_id=group_id,
+        generated_at_utc=generated_at,
         predictions=results,
         is_synthetic=True,
         clinical_notice=NON_CLINICAL_NOTICE,
     )
+
+
+def get_safety_rule_status(db: Session) -> dict[str, Any]:
+    """Inspect PostgreSQL safety ORM counts and active fallback reference rule status."""
+    db_connected = True
+    db_error: str | None = None
+    db_ing_count: int | None = None
+    db_ddi_count: int | None = None
+    db_contra_count: int | None = None
+    try:
+        db_ing_count = int(db.execute(select(func.count()).select_from(DrugIngredient)).scalar_one())
+        db_ddi_count = int(db.execute(select(func.count()).select_from(DdiRule)).scalar_one())
+        db_contra_count = int(
+            db.execute(select(func.count()).select_from(ContraindicationRule)).scalar_one()
+        )
+    except SQLAlchemyError as exc:
+        db_connected = False
+        db_error = type(exc).__name__
+
+    if db_connected and (db_ddi_count or 0) + (db_contra_count or 0) > 0:
+        return {
+            "active_rule_source": "postgresql_safety_orm",
+            "is_synthetic_rules": False,
+            "available": True,
+            "db_connected": True,
+            "db_ingredient_count": db_ing_count,
+            "db_ddi_rule_count": db_ddi_count,
+            "db_contraindication_rule_count": db_contra_count,
+            "active_ingredient_count": int(db_ing_count or 0),
+            "active_ddi_rule_count": int(db_ddi_count or 0),
+            "active_contraindication_rule_count": int(db_contra_count or 0),
+            "db_error": None,
+        }
+
+    raw_ddi = Path(settings.DRUGBANK_REFERENCE_PATH)
+    ddi_csv = raw_ddi if raw_ddi.is_absolute() else (PROJECT_ROOT / raw_ddi).resolve()
+    if not ddi_csv.is_file():
+        ddi_csv = DRUGBANK_SAMPLE_PATH
+    screener = SafetyScreener.from_synthetic_reference_csvs(
+        drugbank_path=ddi_csv,
+        contraindications_path=CONTRAINDICATIONS_SAMPLE_PATH,
+    )
+    has_rules = (len(screener.ddi_rules) + len(screener.contraindication_rules)) > 0
+    return {
+        "active_rule_source": screener.rule_source if has_rules else "unavailable",
+        "is_synthetic_rules": bool(screener.is_synthetic_rules and has_rules),
+        "available": has_rules,
+        "db_connected": db_connected,
+        "db_ingredient_count": db_ing_count,
+        "db_ddi_rule_count": db_ddi_count,
+        "db_contraindication_rule_count": db_contra_count,
+        "active_ingredient_count": len(screener.ingredient_names),
+        "active_ddi_rule_count": len(screener.ddi_rules),
+        "active_contraindication_rule_count": len(screener.contraindication_rules),
+        "db_error": db_error,
+    }
 
 
 def _resolve_safety_screener(
@@ -430,6 +519,9 @@ def recommend_medications_with_safety(
     rule_source_mode: SafetyRuleSourceMode,
     db: Session,
     registry: ModelRegistry,
+    user_id: int | None = None,
+    user_role: str | None = None,
+    record_history: bool = True,
 ) -> MedicationRecommendationResponse:
     """Rank medications inductively via GraphSAGE+BPR and screen strictly via SafetyScreener."""
     _enforce_endpoint_leakage_rules(patient, endpoint=None)
@@ -471,13 +563,29 @@ def recommend_medications_with_safety(
 
     selected = raw_ranked[:top_k]
     for cand in selected:
+        ing_id = int(cand["ingredient_id"])
         verdict = screener.screen_candidate(
-            candidate_ingredient_id=int(cand["ingredient_id"]),
+            candidate_ingredient_id=ing_id,
             candidate_ingredient_name=str(cand["ingredient_name"]),
             candidate_rank=int(cand["rank"]),
             model_score=float(cand["bpr_score"]),
             patient_state=safety_state,
         )
+        drivers = extract_candidate_graph_drivers(
+            diagnoses_icd=diags,
+            historical_ingredient_ids=hist_context,
+            diagnosis_vocab=payload["diagnosis_vocab"],
+            medication_vocab=payload["medication_vocab"],
+            medication_catalog=payload["medication_catalog"],
+            diag_med_edge_index=payload["diag_med_edge_index"],
+            target_ingredient_id=ing_id,
+        )
+        details = build_candidate_recommendation_and_safety_details(
+            verdict=verdict,
+            graph_drivers=drivers,
+            ranking_performed=True,
+        )
+        verdict.update(details)
         item = ScreenedCandidateResult(**verdict)
         if item.is_eligible:
             eligible.append(item)
@@ -486,9 +594,43 @@ def recommend_medications_with_safety(
         else:
             unresolved.append(item)
 
+    review_summary = build_clinician_review_summary(
+        eligible_candidates=[c.model_dump() for c in eligible],
+        flagged_candidates=[c.model_dump() for c in flagged],
+        unresolved_candidates=[c.model_dump() for c in unresolved],
+        ranking_performed=True,
+    )
+
+    generated_at = datetime.now(timezone.utc)
+    med_group_id = uuid.uuid4().hex[:12]
+    if record_history:
+        append_prediction_history(
+            request_type="medication_recommendation",
+            endpoint="medication_cdss",
+            p_gbm=None,
+            p_text=None,
+            late_fusion_raw_prob=None,
+            calibrated_probability=None,
+            model_version=str(b_bundle.checkpoint_meta.get("branch_b_version", "7.1.0")),
+            preprocessing_version="branch_b_graph",
+            feature_schema_hash=None,
+            is_synthetic=True,
+            missing_warnings_count=len(state_warnings),
+            clinical_notice=NON_CLINICAL_NOTICE,
+            user_id=user_id,
+            user_role=user_role,
+            eligible_candidate_count=len(eligible),
+            flagged_candidate_count=len(flagged),
+            unresolved_candidate_count=len(unresolved),
+            assessment_group_id=med_group_id,
+            prediction_created_at_utc=generated_at,
+            assessment_index_time_utc=patient.prediction_index_time,
+        )
+
     return MedicationRecommendationResponse(
+        assessment_id=med_group_id,
         output_label=CANDIDATE_OUTPUT_LABEL,
-        generated_at_utc=datetime.now(timezone.utc),
+        generated_at_utc=generated_at,
         inductive_retraining_required=False,
         top_k_considered=len(selected),
         eligible_candidates=eligible,
@@ -499,6 +641,7 @@ def recommend_medications_with_safety(
         is_synthetic_rules=screener.is_synthetic_rules,
         missing_information_warnings=state_warnings,
         clinical_notice=NON_CLINICAL_NOTICE,
+        clinician_review_summary=review_summary,
     )
 
 
@@ -508,6 +651,9 @@ def screen_candidates_only(
     *,
     rule_source_mode: SafetyRuleSourceMode,
     db: Session,
+    user_id: int | None = None,
+    user_role: str | None = None,
+    record_history: bool = True,
 ) -> SafetyScreenResponse:
     """Run deterministic DDI & contraindication checks without ML scoring."""
     _enforce_endpoint_leakage_rules(patient, endpoint=None)
@@ -526,6 +672,12 @@ def screen_candidates_only(
             patient_state=safety_state,
         )
         verdict["model_score"] = None
+        details = build_candidate_recommendation_and_safety_details(
+            verdict=verdict,
+            graph_drivers=None,
+            ranking_performed=False,
+        )
+        verdict.update(details)
         item = ScreenedCandidateResult(**verdict)
         if item.is_eligible:
             eligible.append(item)
@@ -534,8 +686,40 @@ def screen_candidates_only(
         else:
             unresolved.append(item)
 
+    review_summary = build_clinician_review_summary(
+        eligible_candidates=[c.model_dump() for c in eligible],
+        flagged_candidates=[c.model_dump() for c in flagged],
+        unresolved_candidates=[c.model_dump() for c in unresolved],
+        ranking_performed=False,
+    )
+
+    screened_at = datetime.now(timezone.utc)
+    if record_history:
+        append_prediction_history(
+            request_type="safety_screening",
+            endpoint="safety_screen",
+            p_gbm=None,
+            p_text=None,
+            late_fusion_raw_prob=None,
+            calibrated_probability=None,
+            model_version="safety_screener_v1",
+            preprocessing_version="deterministic_rules",
+            feature_schema_hash=None,
+            is_synthetic=bool(screener.is_synthetic_rules),
+            missing_warnings_count=0,
+            clinical_notice=NON_CLINICAL_NOTICE,
+            user_id=user_id,
+            user_role=user_role,
+            eligible_candidate_count=len(eligible),
+            flagged_candidate_count=len(flagged),
+            unresolved_candidate_count=len(unresolved),
+            assessment_group_id=uuid.uuid4().hex[:12],
+            prediction_created_at_utc=screened_at,
+            assessment_index_time_utc=patient.prediction_index_time,
+        )
+
     return SafetyScreenResponse(
-        screened_at_utc=datetime.now(timezone.utc),
+        screened_at_utc=screened_at,
         safety_rule_source=screener.rule_source,
         is_synthetic_rules=screener.is_synthetic_rules,
         safety_db_rule_count=db_rule_count,
@@ -543,6 +727,7 @@ def screen_candidates_only(
         flagged_candidates=flagged,
         unresolved_candidates=unresolved,
         clinical_notice=NON_CLINICAL_NOTICE,
+        clinician_review_summary=review_summary,
     )
 
 
@@ -575,12 +760,19 @@ def explain_shap_for_patient(
         }
         for idx in order[:top_k_features].tolist()
     ]
+    narrative = build_shap_narrative(
+        endpoint=task,
+        predicted_p_gbm=p_gbm,
+        shap_base_value=float(base_val),
+        top_contributing_features=top_feats,
+    )
     return {
         "endpoint": task,
         "explainer": "shap.TreeExplainer",
         "predicted_p_gbm": p_gbm,
         "shap_base_value": float(base_val),
         "top_contributing_features": top_feats,
+        "narrative": narrative,
         "is_synthetic": True,
     }
 
@@ -607,6 +799,13 @@ def explain_ig_for_patient(
             "predicted_p_text": None,
             "convergence_delta": None,
             "top_attributed_tokens": [],
+            "narrative": build_integrated_gradients_narrative(
+                endpoint=task,
+                status="no_eligible_clinical_notes",
+                predicted_p_text=None,
+                top_attributed_tokens=[],
+                convergence_delta=None,
+            ),
             "phi_protection": "Raw clinical note text never echoed in API responses.",
             "is_synthetic": True,
         }
@@ -620,13 +819,21 @@ def explain_ig_for_patient(
     ranked = sorted(
         ig_res["merged_tokens"], key=lambda item: -abs(float(item["attribution"]))
     )
+    top_tokens = ranked[:top_k_tokens]
     return {
         "endpoint": task,
         "explainer": "captum.attr.LayerIntegratedGradients",
         "status": "attributed",
         "predicted_p_text": p_text,
         "convergence_delta": ig_res["convergence_delta"],
-        "top_attributed_tokens": ranked[:top_k_tokens],
+        "top_attributed_tokens": top_tokens,
+        "narrative": build_integrated_gradients_narrative(
+            endpoint=task,
+            status="attributed",
+            predicted_p_text=p_text,
+            top_attributed_tokens=top_tokens,
+            convergence_delta=ig_res["convergence_delta"],
+        ),
         "phi_protection": "Raw clinical note text redacted and omitted from response.",
         "is_synthetic": True,
     }
@@ -679,18 +886,29 @@ def explain_gnn_for_patient(
         model_score=gnn_exp["original_bpr_score"],
         patient_state=safety_state,
     )
+    safety_block = {
+        "ddi_status": safety_verdict["ddi_status"],
+        "contraindication_status": safety_verdict["contraindication_status"],
+        "severity": safety_verdict["severity"],
+        "rule_identifiers": safety_verdict["rule_identifiers"],
+        "final_eligibility_decision": safety_verdict["final_eligibility_decision"],
+        "is_eligible": safety_verdict["is_eligible"],
+        "overridden_by_xai": False,
+    }
+    gnn_narrative = build_gnn_narrative(
+        target_ingredient_name=str(gnn_exp.get("target_ingredient_name", f"ingredient_{target_ingredient_id}")),
+        target_ingredient_id=target_ingredient_id,
+        bpr_score=gnn_exp.get("original_bpr_score"),
+        top_graph_relationships=gnn_exp.get("top_graph_relationships", []),
+        patient_feature_importances=gnn_exp.get("patient_feature_importances", []),
+        safety_rules=safety_block,
+        top_edge_deletion_abs_delta=gnn_exp.get("top_edge_deletion_abs_delta"),
+    )
     return {
         "explainer": "HeteroGNNExplainer",
         "model_evidence": gnn_exp,
-        "safety_rules": {
-            "ddi_status": safety_verdict["ddi_status"],
-            "contraindication_status": safety_verdict["contraindication_status"],
-            "severity": safety_verdict["severity"],
-            "rule_identifiers": safety_verdict["rule_identifiers"],
-            "final_eligibility_decision": safety_verdict["final_eligibility_decision"],
-            "is_eligible": safety_verdict["is_eligible"],
-            "overridden_by_xai": False,
-        },
+        "safety_rules": safety_block,
+        "narrative": gnn_narrative,
         "missing_information": safety_verdict["missing_clinical_information"],
         "is_synthetic": True,
         "is_synthetic_rules": screener.is_synthetic_rules,
@@ -710,8 +928,11 @@ def unified_clinical_decision_support(
     registry: ModelRegistry,
     user_id: int | None = None,
     user_role: str | None = None,
+    record_history: bool = True,
 ) -> UnifiedCdssResponse:
     """Unified CDSS assessment combining risk, meds, deterministic safety, and separated XAI."""
+    generated_at = datetime.now(timezone.utc)
+    group_id = uuid.uuid4().hex[:12]
     risk_res = predict_risk_endpoints(
         patient,
         task=risk_task,
@@ -722,7 +943,14 @@ def unified_clinical_decision_support(
         record_history=False,
     )
     med_res = recommend_medications_with_safety(
-        patient, top_k=top_k_medications, rule_source_mode=rule_source_mode, db=db, registry=registry
+        patient,
+        top_k=top_k_medications,
+        rule_source_mode=rule_source_mode,
+        db=db,
+        registry=registry,
+        user_id=user_id,
+        user_role=user_role,
+        record_history=False,
     )
 
     risk_xai: dict[str, Any] = {}
@@ -769,17 +997,30 @@ def unified_clinical_decision_support(
         }
     )
 
-    for ep, ep_out in risk_res.predictions.items():
+    if record_history and risk_res.predictions:
+        endpoints_summary = {
+            ep: ep_out.calibrated_probability for ep, ep_out in risk_res.predictions.items()
+        }
+        primary_ep = (
+            next(iter(risk_res.predictions.keys()))
+            if len(risk_res.predictions) == 1
+            else "unified_both"
+        )
+        primary_out = next(iter(risk_res.predictions.values()))
         append_prediction_history(
             request_type="unified_cdss",
-            endpoint=ep,
-            p_gbm=ep_out.p_gbm,
-            p_text=ep_out.p_text,
-            late_fusion_raw_prob=ep_out.late_fusion_raw_prob,
-            calibrated_probability=ep_out.calibrated_probability,
-            model_version=ep_out.model_version,
-            preprocessing_version=ep_out.preprocessing_version,
-            feature_schema_hash=ep_out.feature_schema_hash,
+            endpoint=primary_ep,
+            p_gbm=primary_out.p_gbm if len(risk_res.predictions) == 1 else None,
+            p_text=primary_out.p_text if len(risk_res.predictions) == 1 else None,
+            late_fusion_raw_prob=(
+                primary_out.late_fusion_raw_prob if len(risk_res.predictions) == 1 else None
+            ),
+            calibrated_probability=(
+                primary_out.calibrated_probability if len(risk_res.predictions) == 1 else None
+            ),
+            model_version=primary_out.model_version,
+            preprocessing_version=primary_out.preprocessing_version,
+            feature_schema_hash=primary_out.feature_schema_hash,
             is_synthetic=True,
             missing_warnings_count=len(combined_warnings),
             clinical_notice=NON_CLINICAL_NOTICE,
@@ -787,24 +1028,42 @@ def unified_clinical_decision_support(
             user_role=user_role,
             eligible_candidate_count=len(med_res.eligible_candidates),
             flagged_candidate_count=len(med_res.flagged_candidates),
+            unresolved_candidate_count=len(med_res.unresolved_candidates),
+            assessment_group_id=group_id,
+            prediction_created_at_utc=generated_at,
+            assessment_index_time_utc=patient.prediction_index_time,
+            endpoints_summary=endpoints_summary,
         )
 
+    medication_candidates_payload = {
+        "output_label": med_res.output_label,
+        "eligible_candidates": [c.model_dump() for c in med_res.eligible_candidates],
+        "flagged_candidates": [c.model_dump() for c in med_res.flagged_candidates],
+        "unresolved_candidates": [c.model_dump() for c in med_res.unresolved_candidates],
+        "safety_rule_source": med_res.safety_rule_source,
+        "is_synthetic_rules": med_res.is_synthetic_rules,
+        "clinician_review_summary": med_res.clinician_review_summary,
+    }
+    unified_narrative = build_unified_xai_narrative(
+        risk_assessment={ep: ep_out.model_dump() for ep, ep_out in risk_res.predictions.items()},
+        risk_xai=risk_xai,
+        medication_candidates=medication_candidates_payload,
+        medication_xai=med_xai,
+        missing_information_warnings=combined_warnings,
+        is_synthetic=True,
+    )
+
     return UnifiedCdssResponse(
+        assessment_id=group_id,
         output_label=CANDIDATE_OUTPUT_LABEL,
-        generated_at_utc=datetime.now(timezone.utc),
+        generated_at_utc=generated_at,
         decision_support_disclaimer=NON_CLINICAL_NOTICE,
         is_synthetic=True,
         is_synthetic_rules=med_res.is_synthetic_rules,
         risk_assessment=risk_res.predictions,
-        medication_candidates={
-            "output_label": med_res.output_label,
-            "eligible_candidates": [c.model_dump() for c in med_res.eligible_candidates],
-            "flagged_candidates": [c.model_dump() for c in med_res.flagged_candidates],
-            "unresolved_candidates": [c.model_dump() for c in med_res.unresolved_candidates],
-            "safety_rule_source": med_res.safety_rule_source,
-            "is_synthetic_rules": med_res.is_synthetic_rules,
-        },
+        medication_candidates=medication_candidates_payload,
         risk_prediction_explanations=risk_xai,
         medication_ranking_explanations=med_xai,
         missing_information_warnings=combined_warnings,
+        unified_narrative_summary=unified_narrative,
     )

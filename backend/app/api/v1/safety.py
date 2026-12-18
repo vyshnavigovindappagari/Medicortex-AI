@@ -16,11 +16,25 @@ from ...schemas.safety import (
     DrugIngredientCreate,
     DrugIngredientRead,
     DrugIngredientUpdate,
+    SafetyRuleStatusResponse,
 )
-from ...services import safety_service
+from ...services import clinical_ml_service, safety_service
 from ..deps import require_admin, require_authenticated
 
 router = APIRouter(prefix="/safety", tags=["Drug Safety Reference"])
+
+
+@router.get(
+    "/status",
+    response_model=SafetyRuleStatusResponse,
+    summary="Inspect active safety rule source and rule counts",
+)
+def get_safety_status(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_authenticated),
+) -> SafetyRuleStatusResponse:
+    """Return PostgreSQL safety table counts alongside active fallback fixture status."""
+    return SafetyRuleStatusResponse(**clinical_ml_service.get_safety_rule_status(db))
 
 
 # --- Drug Ingredients ---

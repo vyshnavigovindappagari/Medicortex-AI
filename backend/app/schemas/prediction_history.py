@@ -12,11 +12,15 @@ class PredictionHistoryRecord(BaseModel):
     """Sanitized server-side prediction history summary (zero raw PHI or note text)."""
 
     record_id: str
+    assessment_group_id: str | None = None
     recorded_at_utc: datetime
+    prediction_created_at_utc: datetime | None = None
+    assessment_index_time_utc: datetime | None = None
     user_id: int | None = None
     user_role: str | None = None
     request_type: str
     endpoint: str
+    endpoints_summary: dict[str, float] | None = None
     p_gbm: float | None = Field(default=None, ge=0.0, le=1.0)
     p_text: float | None = Field(default=None, ge=0.0, le=1.0)
     late_fusion_raw_prob: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -28,6 +32,7 @@ class PredictionHistoryRecord(BaseModel):
     missing_warnings_count: int = 0
     eligible_candidate_count: int | None = None
     flagged_candidate_count: int | None = None
+    unresolved_candidate_count: int | None = None
     clinical_notice: str
 
 

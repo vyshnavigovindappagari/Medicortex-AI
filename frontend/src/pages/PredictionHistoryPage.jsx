@@ -5,6 +5,34 @@ import { predictionHistoryService } from '../api/services';
 import { ErrorAlert } from '../components/DisclaimerBanner';
 import { StatusBadge } from '../components/StatusBadge';
 import { formatPct } from '../utils/clinicalDefaults';
+import { formatLocalDateTime, formatUtcTimestamp } from '../utils/dateUtils';
+
+const REQUEST_TYPE_LABELS = {
+  risk_prediction: 'Risk Prediction',
+  medication_recommendation: 'Medication Decision Support',
+  safety_screening: 'Safety Screening',
+  unified_cdss: 'Unified CDSS',
+  // Legacy test/record aliases preserved cleanly
+  risk_mortality: 'Mortality Risk',
+  risk_readmission: 'Readmission Risk',
+  risk_both: 'Combined Risk',
+  medication_recommend: 'Medication Decision Support',
+  decision_support: 'Decision Support',
+};
+
+function resolveEndpointProbability(rec, targetEndpoint) {
+  if (
+    rec.endpoints_summary &&
+    rec.endpoints_summary[targetEndpoint] !== undefined &&
+    rec.endpoints_summary[targetEndpoint] !== null
+  ) {
+    return rec.endpoints_summary[targetEndpoint];
+  }
+  if (rec.endpoint === targetEndpoint) {
+    return rec.calibrated_probability;
+  }
+  return null;
+}
 
 export function PredictionHistoryPage() {
   const [loading, setLoading] = useState(true);
@@ -12,39 +40,50 @@ export function PredictionHistoryPage() {
   const [records, setRecords] = useState([]);
   const [total, setTotal] = useState(0);
 
-  const loadHistory = async () => {
-    setLoading(true);
+  const fetchHistory = async () => {
     setError('');
     try {
       const res = await predictionHistoryService.listHistory(50);
       setRecords(res.items || []);
       setTotal(res.total ?? 0);
     } catch (err) {
-      setError(formatApiError(err, 'Failed to fetch anonymized prediction audit history.'));
+      setError(formatApiError(err, 'Failed to fetch assessment history.'));
     } finally {
       setLoading(false);
     }
   };
 
+  const handleRefresh = () => {
+    setLoading(true);
+    void fetchHistory();
+  };
+
   useEffect(() => {
-    loadHistory();
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) {
+        void fetchHistory();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900">
-            Prediction &amp; CDSS Audit History
-          </h2>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">Assessment History</h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            Anonymized inference ledger storing model provenance, calibrated outputs, and safety
-            counts without raw notes or patient identifiers.
+            Chronological anonymized log distinguishing record creation time, prediction time,
+            and clinical assessment landmark. No raw clinical notes or patient identifiers are
+            stored.
           </p>
         </div>
         <button
           type="button"
-          onClick={loadHistory}
+          onClick={handleRefresh}
           disabled={loading}
           className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-60"
         >
@@ -55,60 +94,81 @@ export function PredictionHistoryPage() {
 
       <ErrorAlert message={error} />
 
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
         <h3 className="mb-4 flex items-center gap-2.5 border-b border-slate-100 pb-3.5 text-base font-semibold text-slate-900">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-[#4f46e5]">
             <History className="h-4 w-4" aria-hidden="true" />
           </span>
-          Recorded Inference Runs ({total})
+          Recorded Assessments ({total})
         </h3>
 
         {loading ? (
-          <p className="text-sm text-slate-500">Loading prediction history...</p>
+          <p className="text-sm text-slate-500">Loading assessment history...</p>
         ) : records.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-200 bg-[#f6f8fc]/70 p-6 text-center text-sm text-slate-600">
-            No prediction runs recorded yet in this runtime ledger. Run a risk prediction or Unified
-            CDSS assessment to populate anonymized entries.
+            No assessments recorded yet. Run a risk prediction, medication decision support
+            screen, or unified decision support assessment to populate anonymized history entries.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
               <thead className="bg-[#f6f8fc] font-semibold uppercase text-slate-500">
                 <tr>
-                  <th className="px-3 py-2">Record ID</th>
-                  <th className="px-3 py-2">Timestamp (UTC)</th>
-                  <th className="px-3 py-2">Workflow</th>
-                  <th className="px-3 py-2">Endpoint</th>
-                  <th className="px-3 py-2">Calibrated Prob</th>
-                  <th className="px-3 py-2">Model / Schema</th>
-                  <th className="px-3 py-2">Safety Eligible / Flagged</th>
+                  <th className="px-3 py-2.5">Assessment ID</th>
+                  <th className="px-3 py-2.5">Record &amp; Prediction Timestamps</th>
+                  <th className="px-3 py-2.5">Assessment Landmark</th>
+                  <th className="px-3 py-2.5">Workflow</th>
+                  <th className="px-3 py-2.5">Mortality</th>
+                  <th className="px-3 py-2.5">30-Day Readmission</th>
+                  <th className="px-3 py-2.5">Eligible / Flagged / Unresolved</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {records.map((rec) => (
-                  <tr key={rec.record_id} className="hover:bg-slate-50">
-                    <td className="px-3 py-2 font-mono font-semibold text-slate-900">
-                      {rec.record_id}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-slate-600">{rec.recorded_at_utc}</td>
-                    <td className="px-3 py-2">
-                      <StatusBadge status="neutral">{rec.request_type}</StatusBadge>
-                    </td>
-                    <td className="px-3 py-2 font-medium text-slate-800">{rec.endpoint}</td>
-                    <td className="px-3 py-2 font-mono">
-                      {rec.calibrated_probability !== null && rec.calibrated_probability !== undefined
-                        ? formatPct(rec.calibrated_probability)
-                        : '—'}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-slate-500">
-                      v{rec.model_version} /{' '}
-                      {rec.feature_schema_hash ? rec.feature_schema_hash.slice(0, 10) : 'n/a'}
-                    </td>
-                    <td className="px-3 py-2 font-mono">
-                      {rec.eligible_candidate_count ?? '—'} / {rec.flagged_candidate_count ?? '—'}
-                    </td>
-                  </tr>
-                ))}
+                {records.map((rec) => {
+                  const mortProb = resolveEndpointProbability(rec, 'mortality');
+                  const readmProb = resolveEndpointProbability(rec, 'readmission_30d');
+                  const predTs = rec.prediction_created_at_utc || rec.recorded_at_utc;
+                  return (
+                    <tr key={rec.record_id} className="hover:bg-slate-50">
+                      <td className="px-3 py-2.5 font-mono font-semibold text-slate-900">
+                        <p>{rec.record_id}</p>
+                        <span className="text-[10px] font-normal text-slate-400">
+                          v{rec.model_version}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-700">
+                        <p className="font-medium">
+                          Recorded: {formatLocalDateTime(rec.recorded_at_utc)}
+                        </p>
+                        <p className="font-mono text-[10px] text-slate-500">
+                          Predicted: {formatUtcTimestamp(predTs) || 'Timestamp unavailable'}
+                        </p>
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">
+                        {rec.assessment_index_time_utc
+                          ? formatUtcTimestamp(rec.assessment_index_time_utc) || 'Invalid timestamp'
+                          : 'Not specified'}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <StatusBadge status="primary">
+                          {REQUEST_TYPE_LABELS[rec.request_type] || rec.request_type}
+                        </StatusBadge>
+                      </td>
+                      <td className="tabular-nums px-3 py-2.5 font-mono font-semibold text-slate-800">
+                        {mortProb !== null && mortProb !== undefined ? formatPct(mortProb) : '—'}
+                      </td>
+                      <td className="tabular-nums px-3 py-2.5 font-mono font-semibold text-slate-800">
+                        {readmProb !== null && readmProb !== undefined ? formatPct(readmProb) : '—'}
+                      </td>
+                      <td className="tabular-nums px-3 py-2.5 font-mono text-slate-700">
+                        {rec.eligible_candidate_count !== null &&
+                        rec.eligible_candidate_count !== undefined
+                          ? `${rec.eligible_candidate_count} / ${rec.flagged_candidate_count ?? 0} / ${rec.unresolved_candidate_count ?? 0}`
+                          : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

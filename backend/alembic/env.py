@@ -6,6 +6,7 @@ import sys
 
 from alembic import context
 from sqlalchemy import create_engine, pool
+from typing import Any
 
 # Ensure `backend/` is importable regardless of the working directory.
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -35,6 +36,19 @@ def include_name(name: str | None, type_: str, parent_names: dict) -> bool:
     return True
 
 
+def include_object(
+    object_: Any, name: str | None, type_: str, reflected: bool, compare_to: Any
+) -> bool:
+    """Ignore PostgreSQL default-schema (`public` vs `None`) reflection mismatch on cross-schema FK."""
+    if type_ == "foreign_key_constraint" and name in (
+        "fk_clinician_reviews_clinician_user_id_users",
+        "fk_medication_candidate_decisions_clinician_id_users",
+        "fk_patient_medication_assessments_created_by_user_id_users",
+    ):
+        return False
+    return True
+
+
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode using the typed database URL."""
     url = settings.build_database_url()
@@ -45,6 +59,7 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         include_schemas=True,
         include_name=include_name,
+        include_object=include_object,
         version_table_schema=VERSION_TABLE_SCHEMA,
         compare_type=True,
         compare_server_default=True,
@@ -68,6 +83,7 @@ def run_migrations_online() -> None:
                 target_metadata=target_metadata,
                 include_schemas=True,
                 include_name=include_name,
+                include_object=include_object,
                 version_table_schema=VERSION_TABLE_SCHEMA,
                 compare_type=True,
                 compare_server_default=True,

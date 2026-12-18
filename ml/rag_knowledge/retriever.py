@@ -72,13 +72,21 @@ def detect_prompt_injection(text: str) -> str | None:
 
 
 def sanitize_chunk_text(text: str) -> str:
-    """Neutralize embedded instruction markers and redact accidental identifier shapes."""
+    """Neutralize embedded instruction markers, markdown syntax noise, and identifier shapes."""
     cleaned = text
     for pattern in _INJECTION_PATTERNS:
         cleaned = pattern.sub("[REDACTED_DIRECTIVE]", cleaned)
     for phi_pattern in _CLINICAL_PHI_PATTERNS:
         cleaned = phi_pattern.sub("[REDACTED_ID]", cleaned)
-    return cleaned
+    # Strip raw Markdown formatting artifacts for readable answers and excerpts
+    cleaned = re.sub(r"^\s{0,3}#{1,6}\s+", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"\*\*(.*?)\*\*", r"\1", cleaned)
+    cleaned = re.sub(r"__(.*?)__", r"\1", cleaned)
+    cleaned = re.sub(r"`([^`]+)`", r"\1", cleaned)
+    cleaned = re.sub(r"^\s*[-*+]\s+", "", cleaned, flags=re.MULTILINE)
+    cleaned = re.sub(r"\s*\|\s*", " — ", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    return cleaned.strip()
 
 
 class GroundedRagRetriever:
@@ -184,7 +192,9 @@ class GroundedRagRetriever:
 
         grounded_hits = [h for h in hits if h.similarity >= max(threshold * 0.5, 0.03)]
         citations: list[RagSourceCitation] = []
-        answer_lines = ["Grounded findings from approved local documentation and synthetic reference fixtures:"]
+        answer_lines = [
+            "Grounded findings from approved local documentation and synthetic reference fixtures:"
+        ]
         any_synthetic = False
 
         for hit in grounded_hits:
@@ -192,21 +202,21 @@ class GroundedRagRetriever:
             if len(safe_excerpt) > 360:
                 safe_excerpt = safe_excerpt[:357].rstrip() + "..."
             any_synthetic = any_synthetic or hit.chunk.is_synthetic_reference
+            clean_section = sanitize_chunk_text(hit.chunk.section_title)
             citations.append(
                 RagSourceCitation(
                     chunk_id=hit.chunk.chunk_id,
                     source_path=hit.chunk.source_path,
                     category=hit.chunk.category,
-                    section_title=hit.chunk.section_title,
+                    section_title=clean_section,
                     similarity=hit.similarity,
                     excerpt=safe_excerpt,
                     sha256=hit.chunk.sha256,
                     is_synthetic_reference=hit.chunk.is_synthetic_reference,
                 )
             )
-            answer_lines.append(
-                f"- [{hit.chunk.source_path} :: {hit.chunk.section_title} ({hit.chunk.chunk_id})] {safe_excerpt}"
-            )
+            source_type_note = "Synthetic Reference" if hit.chunk.is_synthetic_reference else "Documentation"
+            answer_lines.append(f"{clean_section} ({source_type_note}): {safe_excerpt}")
 
         warning = (
             "Extractive offline response only — does not substitute for clinician judgment. "

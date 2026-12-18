@@ -7,7 +7,13 @@ from ...core.database import get_db
 from ...models.ehr import Patient
 from ...models.user import User
 from ...schemas.common import PaginatedResponse
-from ...schemas.patient import PatientCreate, PatientRead, PatientUpdate, SplitGroup
+from ...schemas.patient import (
+    PatientClinicalContextRead,
+    PatientCreate,
+    PatientRead,
+    PatientUpdate,
+    SplitGroup,
+)
 from ...services import patient_service
 from ..deps import require_authenticated, require_clinical_writer
 
@@ -50,6 +56,21 @@ def get_patient(
 ) -> Patient:
     """Retrieve a single patient record."""
     return patient_service.get_patient(db, subject_id)
+
+
+@router.get(
+    "/{subject_id}/clinical-context",
+    response_model=PatientClinicalContextRead,
+    summary="Retrieve strictly patient-scoped pre-index clinical context for medication review",
+)
+def get_patient_clinical_context(
+    subject_id: int,
+    hadm_id: int | None = Query(default=None, ge=1),
+    db: Session = Depends(get_db),
+    _: User = Depends(require_authenticated),
+) -> PatientClinicalContextRead:
+    """Load de-identified pre-index diagnoses, vitals/labs, meds, and availability for one patient."""
+    return patient_service.get_patient_clinical_context(db, subject_id, hadm_id=hadm_id)
 
 
 @router.post(

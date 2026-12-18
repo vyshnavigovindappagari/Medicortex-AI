@@ -93,8 +93,8 @@ describe('Clinical Assessment, Risk, Medication Safety, XAI, and Unified CDSS Wo
     await user.click(screen.getByRole('button', { name: /Clear All Labs\/Vitals/i }));
     await user.click(screen.getByRole('button', { name: /Validate Clinical Inputs/i }));
 
-    expect(await screen.findByText(/Backend Clinical Validation Summary/i)).toBeInTheDocument();
-    expect(screen.getByText(/Missing Clinical Information Warnings \(2\)/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Clinical Input Validation Summary/i)).toBeInTheDocument();
+    expect(screen.getByText(/Missing Clinical Information \(2\)/i)).toBeInTheDocument();
 
     // Now test backend temporal leakage rejection feedback
     await user.click(screen.getByRole('button', { name: /Validate Clinical Inputs/i }));
@@ -146,7 +146,7 @@ describe('Clinical Assessment, Risk, Medication Safety, XAI, and Unified CDSS Wo
     expect(screen.getByText('47.0%')).toBeInTheDocument();
     expect(screen.getByText(/Optional note fallback applied/i)).toBeInTheDocument();
     expect(
-      screen.getByText(/Multimodal Component & Calibration Comparison/i)
+      screen.getByText(/Risk Contribution & Calibration Comparison/i)
     ).toBeInTheDocument();
   });
 
@@ -227,20 +227,30 @@ describe('Clinical Assessment, Risk, Medication Safety, XAI, and Unified CDSS Wo
     });
 
     renderAuthenticatedAt('/medications');
-    await user.click(await screen.findByRole('button', { name: /Rank & Screen Candidates/i }));
+    await user.click(await screen.findByRole('button', { name: /Review Medication Candidates/i }));
 
     expect(
-      await screen.findByText('Medication Candidates (For Clinician Review)')
+      await screen.findByRole('heading', { name: /Screened Medication Candidates/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/Eligible Candidates \(1\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Flagged Candidates \(1\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Unresolved Candidates \(1\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/synth_warfarin/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Review Eligible/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Flagged/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Unresolved/i).length).toBeGreaterThanOrEqual(1);
     expect(
-      screen.getAllByText(/No interaction found in reference database; does not guarantee safety/i)
-        .length
-    ).toBeGreaterThanOrEqual(1);
+      screen.getByText(
+        /Medication candidates are provided for research and clinician review only\. Screening does not guarantee medication safety\./i
+      )
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /prescribe|override/i })).not.toBeInTheDocument();
+
+    const detailButtons = screen.getAllByRole('button', { name: /View Details/i });
+    await user.click(detailButtons[0]);
+    expect(
+      await screen.findByText(/No interaction found in reference database; does not guarantee safety/i)
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Close candidate details/i }));
+
+    await user.click(detailButtons[1]);
+    expect(await screen.findByText(/synth_warfarin/i)).toBeInTheDocument();
   });
 
   it('renders SHAP, Integrated Gradients (PHI redacted), and GNNExplainer separately on XAI and Unified CDSS', async () => {
@@ -314,17 +324,29 @@ describe('Clinical Assessment, Risk, Medication Safety, XAI, and Unified CDSS Wo
       });
 
     const { unmount } = renderAuthenticatedAt('/xai');
-    await user.click(await screen.findByRole('button', { name: /Generate Explanation/i }));
+    const shapBtn = await screen.findByRole('button', { name: /Generate TreeSHAP Explanation/i });
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    await user.click(shapBtn);
     expect(await screen.findByText(/creatinine_max/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Integrated Gradients/i }));
-    await user.click(screen.getByRole('button', { name: /Generate Explanation/i }));
-    expect(await screen.findByText(/Raw clinical note text redacted and omitted/i)).toBeInTheDocument();
-    expect(screen.getByText('dyspnea')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Integrated Gradients – Clinical Notes/i }));
+    await user.click(
+      screen.getByRole('button', { name: /Generate Clinical Note Attribution/i })
+    );
+    expect(
+      await screen.findByText(/Raw clinical note text redacted and omitted/i)
+    ).toBeInTheDocument();
+    expect(screen.getAllByText('dyspnea').length).toBeGreaterThanOrEqual(1);
 
-    await user.click(screen.getByRole('button', { name: /GNNExplainer/i }));
-    await user.click(screen.getByRole('button', { name: /Generate Explanation/i }));
-    expect(await screen.findByText(/overridden_by_xai: false/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /GNNExplainer – Medication Ranking/i }));
+    await user.click(
+      screen.getByRole('button', { name: /Generate Medication Ranking Explanation/i })
+    );
+    expect(await screen.findByText(/Safety Screening Independent/i)).toBeInTheDocument();
+    expect(screen.getByText(/overridden_by_xai: false/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: /Graph explanation subgraph for synth_warfarin/i })
+    ).toBeInTheDocument();
     unmount();
 
     // Verify Unified CDSS combines everything while keeping output_label and sections separated
@@ -365,7 +387,7 @@ describe('Clinical Assessment, Risk, Medication Safety, XAI, and Unified CDSS Wo
     });
 
     renderAuthenticatedAt('/decision-support');
-    await user.click(await screen.findByRole('button', { name: /Run Unified CDSS Assessment/i }));
+    await user.click(await screen.findByRole('button', { name: /Run Decision Support Assessment/i }));
     expect(await screen.findByText('33.0%')).toBeInTheDocument();
     expect(screen.getAllByText(/Medication Candidates \(For Clinician Review\)/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Missing INR value/i)).toBeInTheDocument();

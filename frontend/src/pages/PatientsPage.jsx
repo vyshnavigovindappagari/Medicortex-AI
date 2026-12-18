@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { RefreshCw, Search, UserPlus, Users } from 'lucide-react';
 import { formatApiError } from '../api/client';
 import { patientsCrudService } from '../api/services';
 import { ErrorAlert } from '../components/DisclaimerBanner';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
+import { useClinicalSession } from '../context/ClinicalSessionContext';
 
 export function PatientsPage() {
   const { hasRole } = useAuth();
+  const { activePatientContext, selectPatientRecord, hydratePatientRecordContext } =
+    useClinicalSession();
+  const navigate = useNavigate();
+  const [selectingId, setSelectingId] = useState(null);
   const canCreatePatient = hasRole('clinician', 'admin');
 
   const [loading, setLoading] = useState(true);
@@ -31,7 +37,7 @@ export function PatientsPage() {
       setPatients(res.items || []);
       setTotal(res.total ?? 0);
     } catch (err) {
-      setError(formatApiError(err, 'Failed to load synthetic EHR patient directory.'));
+      setError(formatApiError(err, 'Failed to load patient directory.'));
     } finally {
       setLoading(false);
     }
@@ -54,6 +60,21 @@ export function PatientsPage() {
     }
   };
 
+  const handleSelectPatientForRoute = async (patientRecord, targetRoute) => {
+    setSelectingId(patientRecord.subject_id);
+    setError('');
+    try {
+      const ctx = await patientsCrudService.getClinicalContext(patientRecord.subject_id);
+      hydratePatientRecordContext(patientRecord, ctx);
+    } catch {
+      // Fallback cleanly to basic selection if EHR clinical-context endpoint is unavailable in mocks
+      selectPatientRecord(patientRecord);
+    } finally {
+      setSelectingId(null);
+      navigate(targetRoute);
+    }
+  };
+
   const handleCreate = async (e) => {
     e.preventDefault();
     setError('');
@@ -65,7 +86,7 @@ export function PatientsPage() {
         dob,
         split_group: splitGroup || null,
       });
-      setCreateSuccess(`Created synthetic EHR patient record #${created.subject_id}.`);
+      setCreateSuccess(`Added synthetic patient record #${created.subject_id}.`);
       await loadPatients();
     } catch (err) {
       setError(formatApiError(err, 'Unable to create patient record.'));
@@ -76,14 +97,12 @@ export function PatientsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-6 py-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-5">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-slate-900">
-            EHR Patients Directory
-          </h2>
+          <h2 className="text-xl font-bold tracking-tight text-slate-900">Patient Directory</h2>
           <p className="mt-0.5 text-sm text-slate-600">
-            PostgreSQL `ehr.patients` records (read-only research view for Researchers; gated
-            creation for Clinicians &amp; Admins).
+            View de-identified patient records. Clinicians and administrators can add synthetic test
+            patients.
           </p>
         </div>
         <button
@@ -105,13 +124,13 @@ export function PatientsPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-2">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs lg:col-span-2">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
             <h3 className="flex items-center gap-2.5 text-base font-semibold text-slate-900">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-[#4f46e5]">
                 <Users className="h-4 w-4" aria-hidden="true" />
               </span>
-              Registered EHR Patients ({total})
+              Registered Patients ({total})
             </h3>
             <form onSubmit={handleLookup} className="flex items-center gap-2">
               <input
@@ -119,7 +138,8 @@ export function PatientsPage() {
                 min="1"
                 value={lookupId}
                 onChange={(e) => setLookupId(e.target.value)}
-                placeholder="Lookup subject_id..."
+                placeholder="Search Patient ID..."
+                aria-label="Search Patient ID"
                 className="w-44 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 focus:outline-none"
               />
               <button
@@ -135,7 +155,7 @@ export function PatientsPage() {
           {selectedPatient && (
             <div className="mb-4 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-xs text-indigo-950">
               <strong>Selected Patient #{selectedPatient.subject_id}:</strong> Gender{' '}
-              {selectedPatient.gender}, DOB {selectedPatient.dob}, Split{' '}
+              {selectedPatient.gender}, Date of Birth {selectedPatient.dob}, Cohort{' '}
               {selectedPatient.split_group || 'unassigned'}
             </div>
           )}
@@ -144,50 +164,82 @@ export function PatientsPage() {
             <p className="py-6 text-sm text-slate-500">Loading patient directory...</p>
           ) : patients.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 bg-[#f6f8fc]/70 p-6 text-center text-sm text-slate-600">
-              No persistent EHR rows currently stored in PostgreSQL `ehr.patients`. Production DB
-              remains clean with zero seeded patient rows.
+              No patient records are currently stored. The system remains clean with zero preloaded
+              patient records.
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
                 <thead className="bg-[#f6f8fc] font-semibold uppercase text-slate-500">
                   <tr>
-                    <th className="px-3 py-2.5">Subject ID</th>
+                    <th className="px-3 py-2.5">Patient ID</th>
                     <th className="px-3 py-2.5">Gender</th>
-                    <th className="px-3 py-2.5">DOB</th>
-                    <th className="px-3 py-2.5">Split Group</th>
+                    <th className="px-3 py-2.5">De-identified DOB</th>
+                    <th className="px-3 py-2.5">Cohort</th>
+                    <th className="px-3 py-2.5 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {patients.map((p) => (
-                    <tr key={p.subject_id} className="transition hover:bg-slate-50/80">
-                      <td className="tabular-nums px-3 py-2.5 font-mono font-semibold text-slate-900">
-                        #{p.subject_id}
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-700">{p.gender}</td>
-                      <td className="tabular-nums px-3 py-2.5 font-mono text-slate-600">{p.dob}</td>
-                      <td className="px-3 py-2.5">
-                        <StatusBadge status="primary">{p.split_group || 'unassigned'}</StatusBadge>
-                      </td>
-                    </tr>
-                  ))}
+                  {patients.map((p) => {
+                    const isSelected = activePatientContext?.subjectId === p.subject_id;
+                    return (
+                      <tr key={p.subject_id} className="transition hover:bg-slate-50/80">
+                        <td className="tabular-nums px-3 py-2.5 font-mono font-semibold text-slate-900">
+                          #{p.subject_id}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-700">{p.gender}</td>
+                        <td className="tabular-nums px-3 py-2.5 font-mono text-slate-600">{p.dob}</td>
+                        <td className="px-3 py-2.5">
+                          <StatusBadge status="primary">{p.split_group || 'unassigned'}</StatusBadge>
+                        </td>
+                        <td className="px-3 py-2.5 text-right">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <button
+                              type="button"
+                              disabled={selectingId === p.subject_id}
+                              onClick={() => void handleSelectPatientForRoute(p, '/assessment')}
+                              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                                isSelected
+                                  ? 'bg-teal-600 text-white'
+                                  : 'border border-indigo-200 bg-indigo-50 text-[#4f46e5] hover:bg-indigo-100'
+                              }`}
+                            >
+                              {selectingId === p.subject_id
+                                ? 'Loading...'
+                                : isSelected
+                                  ? 'Active Context'
+                                  : 'Open Assessment'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={selectingId === p.subject_id}
+                              onClick={() => void handleSelectPatientForRoute(p, '/medications')}
+                              className="rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 transition hover:bg-teal-100"
+                            >
+                              Medication Support
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           )}
         </section>
 
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
           <h3 className="flex items-center gap-2.5 border-b border-slate-100 pb-4 text-base font-semibold text-slate-900">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-50 text-teal-700">
               <UserPlus className="h-4 w-4" aria-hidden="true" />
             </span>
-            Create Synthetic Patient
+            Add Test Patient
           </h3>
           {!canCreatePatient ? (
             <div className="mt-4 rounded-xl border border-slate-100 bg-[#f6f8fc] p-4 text-xs leading-relaxed text-slate-600">
-              Your current role has read-only directory access. Clinician or Admin privileges are
-              required to register synthetic EHR patient records.
+              Your account has read-only directory access. Clinician or Administrator permissions are
+              required to create synthetic patient records.
             </div>
           ) : (
             <form onSubmit={handleCreate} className="mt-4 space-y-4">
@@ -201,14 +253,14 @@ export function PatientsPage() {
                   onChange={(e) => setGender(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#4f46e5] focus:ring-2 focus:ring-[#4f46e5]/20 focus:outline-none"
                 >
-                  <option value="F">F</option>
-                  <option value="M">M</option>
-                  <option value="OTHER">OTHER</option>
+                  <option value="F">Female (F)</option>
+                  <option value="M">Male (M)</option>
+                  <option value="OTHER">Other</option>
                 </select>
               </div>
               <div>
                 <label htmlFor="pt-dob" className="block text-xs font-medium text-slate-700">
-                  De-Identified Synthetic DOB (ISO)
+                  De-Identified Date of Birth (ISO)
                 </label>
                 <input
                   id="pt-dob"
@@ -221,7 +273,7 @@ export function PatientsPage() {
               </div>
               <div>
                 <label htmlFor="pt-split" className="block text-xs font-medium text-slate-700">
-                  Split Group
+                  Evaluation Cohort
                 </label>
                 <select
                   id="pt-split"
@@ -239,7 +291,7 @@ export function PatientsPage() {
                 disabled={creating}
                 className="w-full rounded-xl bg-[#4f46e5] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-60"
               >
-                {creating ? 'Saving...' : 'Create Synthetic Patient'}
+                {creating ? 'Saving...' : 'Create Test Patient'}
               </button>
             </form>
           )}

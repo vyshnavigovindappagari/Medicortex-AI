@@ -12,8 +12,11 @@ from .diagnoses import router as diagnoses_router
 from .explainability import router as explainability_router
 from .health import router as health_router
 from .medication_cdss import router as medication_cdss_router
+from .medication_intelligence import router as medication_intelligence_router
+from .medication_reviews import router as medication_reviews_router
 from .medications import router as medications_router
 from .models_metadata import router as models_metadata_router
+from .patient_medication_support import router as patient_medication_support_router
 from .patients import router as patients_router
 from .predictions import router as predictions_router
 from .rag import router as rag_router
@@ -35,6 +38,9 @@ api_router.include_router(safety_router)
 api_router.include_router(clinical_validation_router)
 api_router.include_router(risk_prediction_router)
 api_router.include_router(medication_cdss_router)
+api_router.include_router(medication_intelligence_router)
+api_router.include_router(medication_reviews_router)
+api_router.include_router(patient_medication_support_router)
 api_router.include_router(explainability_router)
 api_router.include_router(decision_support_router)
 api_router.include_router(predictions_router)

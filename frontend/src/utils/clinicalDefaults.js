@@ -181,10 +181,9 @@ export function sanitizePatientPayload(raw) {
       Array.isArray(raw.active_ingredient_ids) && raw.active_ingredient_ids.length > 0
         ? raw.active_ingredient_ids.map((id) => Number(id))
         : null,
-    known_allergy_classes:
-      Array.isArray(raw.known_allergy_classes) && raw.known_allergy_classes.length > 0
-        ? raw.known_allergy_classes.map((c) => String(c).trim()).filter(Boolean)
-        : null,
+    known_allergy_classes: Array.isArray(raw.known_allergy_classes)
+      ? raw.known_allergy_classes.map((c) => String(c).trim()).filter(Boolean)
+      : null,
     candidate_dose_mg: parsedDose,
     candidate_route: raw.candidate_route ? String(raw.candidate_route).trim() : null,
   };

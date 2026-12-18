@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Activity, Lock, ShieldCheck, UserCheck } from 'lucide-react';
+import { Activity, Info, ShieldCheck, UserCheck } from 'lucide-react';
 import { formatApiError } from '../api/client';
 import { DisclaimerBanner, ErrorAlert } from '../components/DisclaimerBanner';
 import { useAuth } from '../context/AuthContext';
@@ -65,19 +65,15 @@ export function RegisterPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight text-white">MediCortex AI</h1>
-              <p className="text-xs font-medium text-teal-300">
-                Researcher Workspace Provisioning
-              </p>
+              <p className="text-xs font-medium text-teal-300">Workspace Account Setup</p>
             </div>
           </div>
 
           <div className="mt-10 hidden space-y-4 lg:block">
-            <h2 className="text-2xl font-bold tracking-tight text-white">
-              Create Researcher Account
-            </h2>
+            <h2 className="text-2xl font-bold tracking-tight text-white">Create Your Account</h2>
             <p className="text-sm leading-relaxed text-indigo-100/80">
-              Public registration grants the Researcher role by backend policy. Privileged Clinician
-              or Admin roles must be provisioned by an authorized administrator.
+              Self-service registration creates a Researcher account for exploring risk
+              assessments, medication safety checks, and clinical documentation insights.
             </p>
           </div>
         </div>
@@ -85,46 +81,37 @@ export function RegisterPage() {
         <div className="relative z-10 mt-8 hidden space-y-3 lg:block">
           <div className="rounded-xl border border-white/10 bg-white/5 p-4">
             <div className="flex items-center gap-2 text-sm font-semibold text-teal-300">
-              <Lock className="h-4 w-4" aria-hidden="true" />
-              RBAC-Enforced Access
-            </div>
-            <p className="mt-1 text-xs leading-relaxed text-indigo-100/75">
-              Researchers can explore synthetic predictions, XAI attributions, RAG evidence, and
-              model provenance without modifying clinical EHR records or user roles.
-            </p>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-            <div className="flex items-center gap-2 text-sm font-semibold text-indigo-200">
               <UserCheck className="h-4 w-4" aria-hidden="true" />
-              Zero PHI Persistence
+              Clinician &amp; Admin Provisioning
             </div>
             <p className="mt-1 text-xs leading-relaxed text-indigo-100/75">
-              All clinical notes and predictions operate solely on synthetic development data until
-              authorized MIMIC-IV approval.
+              Clinician and Administrator accounts cannot be self-registered publicly and must be
+              provisioned by a workspace Administrator.
             </p>
           </div>
         </div>
 
         <p className="relative z-10 mt-6 hidden text-xs text-indigo-200/70 lg:block">
-          Passlib bcrypt hashing &bull; JWT Bearer Authentication
+          Protected Clinical Research Environment
         </p>
       </aside>
 
       {/* Right Registration Card */}
       <main className="flex flex-1 flex-col justify-center px-4 py-10 sm:px-8 lg:px-14">
-        <div className="mx-auto w-full max-w-md space-y-6">
+        <div className="mx-auto w-full max-w-md space-y-5">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-7 shadow-xl shadow-slate-900/5 sm:p-8">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-slate-900">
-                  Public Registration
-                </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Public registration grants the Researcher role by backend policy.
-                </p>
-              </div>
-              <span className="rounded-lg bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700">
-                Researcher
+            <div>
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900">Create Account</h2>
+              <p className="mt-1 text-sm text-slate-600">
+                New public accounts are assigned the Researcher role by default.
+              </p>
+            </div>
+
+            <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-indigo-200/70 bg-indigo-50/60 p-3 text-xs text-slate-700">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#4f46e5]" aria-hidden="true" />
+              <span>
+                Need a <strong>Clinician</strong> account to manage EHR patient records? Contact a
+                workspace Administrator to provision your account from User Management.
               </span>
             </div>
 
@@ -209,17 +196,17 @@ export function RegisterPage() {
                 disabled={submitting}
                 className="w-full rounded-xl bg-[#4f46e5] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition hover:bg-indigo-700 disabled:opacity-60"
               >
-                {submitting ? 'Creating Account...' : 'Register Researcher Account'}
+                {submitting ? 'Creating Account...' : 'Create Account'}
               </button>
             </form>
 
             <div className="mt-6 border-t border-slate-100 pt-5 text-center text-xs text-slate-600">
-              Already have credentials?{' '}
+              Already have an account?{' '}
               <Link
                 to="/login"
                 className="font-semibold text-[#4f46e5] transition hover:text-indigo-700 hover:underline"
               >
-                Back to Sign In
+                Sign in
               </Link>
             </div>
           </div>

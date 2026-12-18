@@ -38,6 +38,7 @@ from .config import (
     GnnExplainerConfig,
     PHASE_8_VERSION,
 )
+from .narrative import build_gnn_narrative
 
 
 def _weighted_sage_forward(
@@ -272,6 +273,14 @@ def explain_candidate_for_patient(
         patient_feature_importances.sort(key=lambda r: -r["importance"])
 
         target_meta = inv_to_med[target_med_idx]
+        gnn_narr = build_gnn_narrative(
+            target_ingredient_name=str(target_meta["ingredient_name"]),
+            target_ingredient_id=int(target_meta["ingredient_id"]),
+            bpr_score=orig_score,
+            top_graph_relationships=top_edges,
+            patient_feature_importances=patient_feature_importances,
+            top_edge_deletion_abs_delta=abs(orig_score - masked_drop_score),
+        )
         return {
             "explainer": "HeteroGNNExplainer",
             "target_ingredient_id": int(target_meta["ingredient_id"]),
@@ -283,6 +292,7 @@ def explain_candidate_for_patient(
             "top_edge_deletion_abs_delta": abs(orig_score - masked_drop_score),
             "top_graph_relationships": top_edges,
             "patient_feature_importances": patient_feature_importances,
+            "narrative": gnn_narr,
         }
     finally:
         for p, prev in zip(model.parameters(), saved_requires_grad):

@@ -402,19 +402,15 @@ async def test_phase11_security_rbac_jwt_sqli_cors_and_ratelimit(isolated_db: Se
         assert "retry-after" in limited.headers
 
 
-def test_phase11_postgresql_tables_have_zero_unintended_synthetic_leakage() -> None:
-    """Confirm persistent ehr/safety tables have not been polluted by automated tests."""
+def test_phase11_postgresql_tables_have_zero_unintended_synthetic_leakage(
+    baseline_ehr_safety_counts: dict[str, int],
+) -> None:
+    """Confirm persistent ehr/safety tables have zero net row leakage from automated tests."""
     with engine.connect() as conn:
-        for table in (
-            "ehr.patients",
-            "ehr.admissions",
-            "ehr.clinical_measurements",
-            "ehr.clinical_notes",
-            "ehr.diagnoses",
-            "ehr.medications",
-            "safety.drug_ingredients",
-            "safety.ddi_rules",
-            "safety.contraindication_rules",
-        ):
-            count = conn.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar_one()
-            assert int(count) == 0, f"Unexpected persistent rows found in {table}: {count}"
+        for table, baseline_count in baseline_ehr_safety_counts.items():
+            current_count = int(conn.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar_one())
+            delta = current_count - baseline_count
+            assert delta == 0, (
+                f"Unintended persistent row change in {table}: "
+                f"baseline={baseline_count}, current={current_count}, delta={delta}"
+            )

@@ -35,6 +35,7 @@ from .config import (
 )
 from .gnn_explainer import explain_candidate_for_patient
 from .integrated_gradients import explain_clinical_bert_endpoint
+from .narrative import build_late_fusion_explanation, build_unified_xai_narrative
 from .shap_explainer import explain_lightgbm_endpoint
 
 
@@ -128,11 +129,27 @@ def generate_unified_patient_reports(
                     "calibrated_risk_probability": float(preds["p_hat"][idx]),
                     "calibration_status": "experimental_small_sample",
                 },
+                "late_fusion_explanation": build_late_fusion_explanation(
+                    endpoint=ds.task_name,
+                    p_gbm=float(preds["p_gbm"][idx]),
+                    p_text=(
+                        float(ig_entry["predicted_prob"])
+                        if ig_entry.get("status") == "attributed"
+                        else None
+                    ),
+                    late_fusion_raw_prob=float(preds["raw_prob"][idx]),
+                    calibrated_probability=float(preds["p_hat"][idx]),
+                    calibration_method="post_hoc_calibrator",
+                    calibration_status="experimental_small_sample",
+                    missing_note_fallback_used=ig_entry.get("status") != "attributed",
+                ),
                 "model_evidence": {
                     "structured_shap": shap_by_hadm[hid]["top_contributing_features"],
                     "shap_base_value": shap_by_hadm[hid]["shap_base_value"],
+                    "shap_narrative": shap_by_hadm[hid].get("narrative"),
                     "clinical_note_integrated_gradients": ig_entry["top_attributed_tokens"],
                     "note_attribution_status": ig_entry["status"],
+                    "ig_narrative": ig_entry.get("narrative"),
                 },
             }
         return out
@@ -226,6 +243,41 @@ def generate_unified_patient_reports(
                 }
             )
 
+        unified_narrative = build_unified_xai_narrative(
+            risk_assessment={
+                ep: {
+                    "p_gbm": lookup[hid]["predictions"]["lightgbm_p_gbm"],
+                    "p_text": None,
+                    "late_fusion_raw_prob": lookup[hid]["predictions"]["late_fusion_raw_prob"],
+                    "calibrated_probability": lookup[hid]["predictions"]["calibrated_risk_probability"],
+                    "calibration_status": lookup[hid]["predictions"]["calibration_status"],
+                    "late_fusion_explanation": lookup[hid].get("late_fusion_explanation"),
+                }
+                for ep, lookup in (("mortality", mort_by_hadm), ("readmission_30d", readm_by_hadm))
+                if hid in lookup
+            },
+            risk_xai={
+                ep: {
+                    "structured_shap": {
+                        "top_contributing_features": lookup[hid]["model_evidence"]["structured_shap"],
+                        "shap_base_value": lookup[hid]["model_evidence"]["shap_base_value"],
+                        "predicted_p_gbm": lookup[hid]["predictions"]["lightgbm_p_gbm"],
+                        "narrative": lookup[hid]["model_evidence"].get("shap_narrative"),
+                    },
+                    "clinical_note_integrated_gradients": {
+                        "top_attributed_tokens": lookup[hid]["model_evidence"]["clinical_note_integrated_gradients"],
+                        "status": lookup[hid]["model_evidence"]["note_attribution_status"],
+                        "narrative": lookup[hid]["model_evidence"].get("ig_narrative"),
+                    },
+                }
+                for ep, lookup in (("mortality", mort_by_hadm), ("readmission_30d", readm_by_hadm))
+                if hid in lookup
+            },
+            medication_candidates=med_rec,
+            medication_xai=graph_explanations[0] if graph_explanations else None,
+            missing_information_warnings=[],
+            is_synthetic=bool(ds_mort.is_synthetic),
+        )
         unified_report = {
             "report_version": PHASE_8_VERSION,
             "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -237,6 +289,7 @@ def generate_unified_patient_reports(
                 "data_source": ds_mort.data_source,
                 "phi_notice": "Synthetic patient record; clinical notes masked to token attributions only.",
             },
+            "narrative_summary": unified_narrative,
             "risk_prediction_explanations": {
                 "section_purpose": "Branch A Risk Assessment Explanations (separate from medication ranking)",
                 "mortality": mort_by_hadm.get(hid),

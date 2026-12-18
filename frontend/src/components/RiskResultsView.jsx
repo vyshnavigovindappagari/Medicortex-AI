@@ -20,11 +20,14 @@ export function RiskResultsView({ predictions }) {
   const entries = Object.entries(predictions);
 
   const chartData = entries.map(([key, item]) => ({
-    endpoint: key === 'mortality' ? '24h Mortality' : '30-Day Readmission',
-    LightGBM: Number(((item.p_gbm ?? 0) * 100).toFixed(1)),
-    ClinicalBERT: item.p_text !== null && item.p_text !== undefined ? Number((item.p_text * 100).toFixed(1)) : 0,
-    LateFusionRaw: Number(((item.late_fusion_raw_prob ?? 0) * 100).toFixed(1)),
-    Calibrated: Number(((item.calibrated_probability ?? 0) * 100).toFixed(1)),
+    endpoint: key === 'mortality' ? 'In-Hospital Mortality' : '30-Day Readmission',
+    'Structured Data': Number(((item.p_gbm ?? 0) * 100).toFixed(1)),
+    'Clinical Note':
+      item.p_text !== null && item.p_text !== undefined
+        ? Number((item.p_text * 100).toFixed(1))
+        : 0,
+    Uncalibrated: Number(((item.late_fusion_raw_prob ?? 0) * 100).toFixed(1)),
+    'Calibrated Risk': Number(((item.calibrated_probability ?? 0) * 100).toFixed(1)),
   }));
 
   const combinedWarnings = Array.from(
@@ -37,19 +40,16 @@ export function RiskResultsView({ predictions }) {
         {entries.map(([key, item]) => {
           const tier = getRiskTier(item.calibrated_probability);
           return (
-            <div
-              key={key}
-              className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm"
-            >
+            <div key={key} className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
                 <div>
                   <h3 className="text-base font-semibold text-slate-900">
                     {key === 'mortality'
-                      ? 'In-Hospital Mortality (24h Landmark)'
-                      : '30-Day Readmission (Discharge Landmark)'}
+                      ? 'In-Hospital Mortality Risk (24h Window)'
+                      : '30-Day Hospital Readmission Risk'}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Calibration: {item.calibration_method} ({item.calibration_status})
+                    Calibrated estimate ({item.calibration_status?.replaceAll('_', ' ') || 'calibrated'})
                   </p>
                 </div>
                 <span
@@ -62,34 +62,34 @@ export function RiskResultsView({ predictions }) {
               <div className="mt-4 flex items-baseline justify-between">
                 <div>
                   <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                    Calibrated Probability
+                    Calibrated Risk Estimate
                   </p>
                   <p className="tabular-nums mt-1 text-3xl font-bold text-[#4f46e5]">
                     {formatPct(item.calibrated_probability)}
                   </p>
                 </div>
                 <StatusBadge status={item.is_synthetic ? 'primary' : 'ok'}>
-                  {item.is_synthetic ? `Synthetic (${item.data_source})` : item.data_source}
+                  {item.is_synthetic ? 'Synthetic Prototype Model' : item.data_source}
                 </StatusBadge>
               </div>
 
               <dl className="mt-4 grid grid-cols-3 gap-2 rounded-xl bg-[#f6f8fc] p-3.5 text-xs">
                 <div>
-                  <dt className="text-slate-500">LightGBM (p_GBM)</dt>
+                  <dt className="text-slate-500">Structured Risk</dt>
                   <dd className="mt-0.5 font-mono font-semibold text-slate-900">
                     {formatPct(item.p_gbm)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">ClinicalBERT (p_text)</dt>
+                  <dt className="text-slate-500">Note Signal</dt>
                   <dd className="mt-0.5 font-mono font-semibold text-slate-900">
                     {item.p_text !== null && item.p_text !== undefined
                       ? formatPct(item.p_text)
-                      : 'Fallback / None'}
+                      : 'Unavailable'}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">Late-Fusion Raw</dt>
+                  <dt className="text-slate-500">Combined Raw</dt>
                   <dd className="mt-0.5 font-mono font-semibold text-slate-900">
                     {formatPct(item.late_fusion_raw_prob)}
                   </dd>
@@ -98,28 +98,42 @@ export function RiskResultsView({ predictions }) {
 
               {item.missing_note_fallback_used && (
                 <p className="mt-3 text-xs text-amber-800">
-                  Note signal unavailable or excluded for this landmark; structured fallback embedding
-                  used.
+                  Clinical note was unavailable or excluded for this assessment; estimate reflects
+                  structured vitals, labs, and history.
                 </p>
               )}
 
+              <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-3.5 text-xs text-slate-700">
+                <p className="font-semibold text-[#172554]">
+                  Multimodal Fusion &amp; Calibration Summary
+                </p>
+                <p className="mt-1 leading-relaxed text-slate-700">
+                  {item.late_fusion_explanation?.summary ||
+                    `Structured risk signal (${formatPct(item.p_gbm)}) and clinical note signal (${
+                      item.p_text !== null && item.p_text !== undefined
+                        ? formatPct(item.p_text)
+                        : 'Unavailable — zero-vector fallback'
+                    }) produced an uncalibrated fusion score of ${formatPct(
+                      item.late_fusion_raw_prob
+                    )}, adjusted via ${item.calibration_method} calibration to ${formatPct(
+                      item.calibrated_probability
+                    )}.`}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  {item.late_fusion_explanation?.calibration_distinction_note ||
+                    'Raw fusion output and calibrated risk probability are distinct metrics.'}
+                </p>
+              </div>
+
               {(item.model_version || item.confidence_level || item.uncertainty_note) && (
-                <div className="mt-3 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-700">
+                <div className="mt-3 space-y-2 rounded-xl border border-slate-200/80 bg-[#f6f8fc]/70 p-3.5 text-xs text-slate-700">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-semibold text-slate-800">
-                      Confidence: <span className="uppercase">{item.confidence_level || 'moderate'}</span>
+                      Prediction Confidence:{' '}
+                      <span className="uppercase">{item.confidence_level || 'moderate'}</span>
                     </span>
-                    {item.model_version && (
-                      <span className="font-mono text-[11px] text-slate-500">
-                        Model {item.model_version} · Prep {item.preprocessing_version || 'N/A'}
-                      </span>
-                    )}
+                    <span className="text-slate-500">Calibration: {item.calibration_method}</span>
                   </div>
-                  {item.feature_schema_hash && (
-                    <p className="font-mono text-[11px] text-slate-500">
-                      Schema SHA-256: {item.feature_schema_hash.slice(0, 16)}...
-                    </p>
-                  )}
                   {item.uncertainty_note && <p className="text-slate-600">{item.uncertainty_note}</p>}
                   {Array.isArray(item.model_limitations) && item.model_limitations.length > 0 && (
                     <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-slate-600">
@@ -128,6 +142,24 @@ export function RiskResultsView({ predictions }) {
                       ))}
                     </ul>
                   )}
+                  {(item.model_version || item.feature_schema_hash) && (
+                    <details className="pt-1 text-[11px] text-slate-500">
+                      <summary className="cursor-pointer font-medium text-slate-700">
+                        Technical Provenance Details
+                      </summary>
+                      <div className="mt-1 space-y-0.5 font-mono">
+                        {item.model_version && (
+                          <p>
+                            Model v{item.model_version} &bull; Preprocessing{' '}
+                            {item.preprocessing_version || 'N/A'}
+                          </p>
+                        )}
+                        {item.feature_schema_hash && (
+                          <p>Schema SHA-256: {item.feature_schema_hash.slice(0, 16)}...</p>
+                        )}
+                      </div>
+                    </details>
+                  )}
                 </div>
               )}
             </div>
@@ -135,13 +167,13 @@ export function RiskResultsView({ predictions }) {
         })}
       </div>
 
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-xs">
         <h3 className="text-base font-semibold text-slate-900">
-          Multimodal Component &amp; Calibration Comparison (%)
+          Risk Contribution &amp; Calibration Comparison (%)
         </h3>
         <p className="text-xs text-slate-500">
-          Compares structured LightGBM, Bio_ClinicalBERT note signal, uncalibrated Late-Fusion MLP,
-          and validation-calibrated probabilities.
+          Compares structured measurement risk, clinical note signal, uncalibrated combined score,
+          and final calibrated risk estimate.
         </p>
         <div className="mt-4 h-64 w-full">
           <ResponsiveContainer width="100%" height="100%" minWidth={240}>
@@ -151,10 +183,10 @@ export function RiskResultsView({ predictions }) {
               <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 12, fill: '#334155' }} />
               <Tooltip formatter={(val) => `${val}%`} />
               <Legend wrapperStyle={{ fontSize: '12px' }} />
-              <Bar dataKey="LightGBM" fill="#64748b" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="ClinicalBERT" fill="#0d9488" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="LateFusionRaw" fill="#4f46e5" radius={[6, 6, 0, 0]} />
-              <Bar dataKey="Calibrated" fill="#172554" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="Structured Data" fill="#64748b" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="Clinical Note" fill="#0d9488" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="Uncalibrated" fill="#4f46e5" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="Calibrated Risk" fill="#172554" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

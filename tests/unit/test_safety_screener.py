@@ -97,6 +97,8 @@ def test_allergy_organ_function_unresolved_and_not_found_with_csv_screener() -> 
         patient_state=PatientClinicalState(active_ingredient_ids=[], known_allergy_classes=["ace_inhibitor"]),
     )
     assert allergy_res["contraindication_status"] == "flagged"
+    assert allergy_res["allergy_status"] == "flagged"
+    assert len(allergy_res["allergy_details"]) == 1
     assert allergy_res["severity"] == "contraindicated"
     assert allergy_res["is_eligible"] is False
 
@@ -112,8 +114,12 @@ def test_allergy_organ_function_unresolved_and_not_found_with_csv_screener() -> 
         ),
     )
     assert renal_res["contraindication_status"] == "flagged"
+    assert renal_res["allergy_status"] == "not_found"
+    assert len(renal_res["contraindication_details"]) == 1
     assert renal_res["severity"] == "contraindicated"
     assert renal_res["is_eligible"] is False
+    assert len(renal_res["rule_source_versions"]) >= 1
+    assert len(renal_res["patient_specific_safety_factors"]) >= 3
 
     # 3. Missing required clinical info returns unresolved and is NEVER eligible
     unres = screener.screen_candidate(
@@ -135,5 +141,15 @@ def test_allergy_organ_function_unresolved_and_not_found_with_csv_screener() -> 
     )
     assert nf["ddi_status"] == "not_found"
     assert nf["contraindication_status"] == "not_found"
+    assert nf["allergy_status"] == "not_found"
     assert nf["ddi_disclaimer"] == DDI_NOT_FOUND_DISCLAIMER
     assert nf["is_eligible"] is True
+
+    # 5. Missing patient allergy history reports allergy_status = unresolved
+    missing_allergy = screener.screen_candidate(
+        candidate_ingredient_id=7,
+        candidate_rank=1,
+        model_score=0.5,
+        patient_state=PatientClinicalState(active_ingredient_ids=[2], known_allergy_classes=None),
+    )
+    assert missing_allergy["allergy_status"] == "unresolved"

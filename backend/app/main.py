@@ -102,6 +102,15 @@ def create_app() -> FastAPI:
             content={"detail": str(exc)},
         )
 
+    @application.exception_handler(PermissionError)
+    async def permission_error_handler(
+        _: Request, exc: PermissionError
+    ) -> JSONResponse:
+        return JSONResponse(
+            status_code=status.HTTP_403_FORBIDDEN,
+            content={"detail": str(exc)},
+        )
+
     @application.exception_handler(JwtConfigurationError)
     async def jwt_config_handler(
         _: Request, __: JwtConfigurationError
